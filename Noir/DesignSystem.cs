@@ -452,7 +452,8 @@ public partial class MainWindow
         void Update(bool? hover = null)
         {
             var on = (hover ?? card.IsMouseOver) || card.IsKeyboardFocusWithin;
-            Motion.Scale(card, on ? 1.035 : 1);
+            // Poster cards (tilt) grow a little more, so the lean and the lift read together.
+            Motion.Scale(card, on ? (tilt ? 1.045 : 1.035) : 1);
             if (edge != null)
             {
                 edge.BorderBrush = Brush(on ? "#E4C084" : "#00000000");
@@ -594,6 +595,7 @@ public partial class MainWindow
         poster.HorizontalAlignment = HorizontalAlignment.Stretch;
         poster.ToolTip = item.Title + " · Details & episodes";
         System.Windows.Automation.AutomationProperties.SetName(poster, item.Title + " details");
+        MakePosterDraggable(poster, () => DragDataFor(group));
         picture.Children.Add(poster);
         var watched = group.Count(i => (item.IsMovie || i.Season > 0) && store.EverWatched(i));
         var total = group.Count(i => item.IsMovie || i.Season > 0);

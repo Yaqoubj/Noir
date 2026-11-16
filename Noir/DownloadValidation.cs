@@ -745,6 +745,9 @@ public partial class MainWindow
         ShowDownloadDelete("Season 1", files);
         await Task.Delay(80);
         var deletion = FindSheet("Delete files")!;
+        // On a busy machine the sheet's content can take longer than 80 ms to be built; wait for it instead of failing.
+        for (var wait = 0; wait < 40 && Descendants(deletion.Overlay).OfType<RadioButton>().Count() < 2; wait++)
+            await Task.Delay(50);
         Check(
             Descendants(deletion.Overlay).OfType<RadioButton>().Count() == 2
                 && Descendants(deletion.Overlay)

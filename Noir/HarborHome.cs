@@ -308,6 +308,9 @@ public partial class MainWindow
         };
         System.Windows.Automation.AutomationProperties.SetName(b, T(text));
         Motion.ButtonFeedback(b);
+        Interactive.Ripple(b);
+        if (primary)
+            Interactive.Shine(b);
         b.Click += (_, _) => action();
         return b;
     }

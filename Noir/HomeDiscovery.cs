@@ -234,6 +234,7 @@ public partial class MainWindow
             var button = ActionButton("", () => _ = OpenDiscover(title));
             button.Content = picture;
             button.Padding = new(0);
+            MakePosterDraggable(button, () => DragDataFor(title));
             System.Windows.Automation.AutomationProperties.SetName(button, T("Explore {0}", "استكشف {0}", title.Name));
             var edge = new Border
             {

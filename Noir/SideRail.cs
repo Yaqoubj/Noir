@@ -73,7 +73,17 @@ public partial class MainWindow
     {
         if (navItems.TryGetValue(button, out var item))
             Interactive.Pulse(item.Icon);
+        // The top bar's own downloads icon gives the same pulse; it may not be showing yet (it appears once something is active).
+        if (button == DownloadsNav)
+        {
+            if (DownloadsTop.IsVisible)
+                Interactive.Pulse(DownloadsTop);
+            else
+                topPulsePending = true;
+        }
     }
+
+    bool topPulsePending;
 
     Interactive.Magnifier? railMagnifier;
 
@@ -91,6 +101,7 @@ public partial class MainWindow
     void UpdateNavSelection()
     {
         AttachRailEffects();
+        AttachPosterDrops();
         var current =
             page == "History" && trackerTab == "Upcoming"
                 ? UpcomingNav

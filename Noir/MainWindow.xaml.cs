@@ -1059,6 +1059,10 @@ public partial class MainWindow : Window
             b.Style = (Style)FindResource("Primary");
         System.Windows.Automation.AutomationProperties.SetName(b, T(label));
         Motion.ButtonFeedback(b);
+        // Pointer extras shared by every button made here: a ripple from the click, a shine across gold ones.
+        Interactive.Ripple(b);
+        if (primary)
+            Interactive.Shine(b);
         b.Click += (_, _) => action();
         return b;
     }

@@ -1325,12 +1325,17 @@ public partial class MainWindow
                 false,
                 T("Mark {0} watched", "تسجيل مشاهدة {0}", EpisodeTag(t.Next)),
                 () =>
+                {
+                    Interactive.Mark("check:" + show.GroupKey);
                     SmartCheckOff(
                         t.Next,
                         T("{0} {1} watched", "تم تسجيل مشاهدة {0} {1}", show.Title, EpisodeTag(t.Next))
-                    ),
+                    );
+                },
                 34
             );
+            // The circle that comes back after the redraw pops: the check-off just happened.
+            Interactive.PopIfMarked(quick, "check:" + show.GroupKey);
             quick.Margin = new(0, -30, 0, 0);
             quick.HorizontalAlignment = HorizontalAlignment.Right;
             panel.Children.Add(quick);

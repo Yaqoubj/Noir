@@ -3,6 +3,7 @@ using System.Text.Json;
 #if !NOIR_HEADLESS
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 #endif
 namespace Noir;
 
@@ -64,6 +65,27 @@ public sealed class HomeLayout
     public const int SmartRowMin = 3;
     public const int GenreRowMin = 4;
     public List<HomeRowSetting> Rows { get; set; } = [];
+
+    /// <summary>
+    /// Moves the row <paramref name="id"/> into the gap before row number <paramref name="slot"/> (0 is above the first row,
+    /// Rows.Count is after the last). "Continue watching" is locked at index 0: it never moves and nothing lands above it.
+    /// Returns whether the order changed.
+    /// </summary>
+    public bool Reorder(string id, int slot)
+    {
+        var from = Rows.FindIndex(r => r.Id == id);
+        if (from < 1)
+            return false;
+        slot = Math.Clamp(slot, 1, Rows.Count);
+        if (slot > from)
+            slot--;
+        if (slot == from)
+            return false;
+        var row = Rows[from];
+        Rows.RemoveAt(from);
+        Rows.Insert(slot, row);
+        return true;
+    }
 
     public List<HomeRowSetting> Resolve(IEnumerable<string> available)
     {
@@ -473,6 +495,15 @@ public partial class MainWindow
                 failed = true;
             }
         }
+        // Drag to reorder: the gold line shows where the row will land; the same code runs from tests.
+        void Dropped(string id, int slot)
+        {
+            if (!layout.Reorder(id, slot))
+                return;
+            Commit();
+            Draw();
+        }
+        homeEditorDrop = Dropped;
         void Draw()
         {
             rows.Children.Clear();
@@ -483,6 +514,91 @@ public partial class MainWindow
                 DockPanel.SetDock(tools, Dock.Right);
                 line.Children.Add(tools);
                 var locked = row.Id == "continue";
+                var grip = new Border
+                {
+                    Width = 26,
+                    Background = Brush("Transparent"),
+                    Cursor = locked ? Cursors.Arrow : Cursors.SizeAll,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    Tag = "HomeRowGrip:" + row.Id,
+                    Child = locked ? null : Icon(GripGlyph, 16, "#8C867E"),
+                    ToolTip = locked ? null : T("Drag to move this row", "اسحب لنقل هذا الصف"),
+                };
+                if (!locked)
+                    System.Windows.Automation.AutomationProperties.SetName(
+                        grip,
+                        T("Drag to move", "اسحب للنقل") + " " + HomeRowName(row.Id)
+                    );
+                DockPanel.SetDock(grip, Dock.Left);
+                line.Children.Add(grip);
+                var holder = new Grid { AllowDrop = true, Tag = "HomeRowLine:" + row.Id, Background = Brush("Transparent") };
+                var marker = new Border
+                {
+                    Height = 2.5,
+                    CornerRadius = new(1.5),
+                    Background = Brush("#E4C084"),
+                    IsHitTestVisible = false,
+                    Visibility = Visibility.Collapsed,
+                };
+                var at = layout.Rows.IndexOf(row);
+                // The gap a pointer over this line means: before it in the top half, after it in the bottom half.
+                int SlotAt(DragEventArgs e) => at + (e.GetPosition(holder).Y > holder.ActualHeight / 2 ? 1 : 0);
+                if (!locked)
+                {
+                    // Only a press that began on the grip can start a drag.
+                    Point? start = null;
+                    grip.PreviewMouseLeftButtonDown += (_, e) => start = e.GetPosition(grip);
+                    grip.PreviewMouseLeftButtonUp += (_, _) => start = null;
+                    grip.PreviewMouseMove += (_, e) =>
+                    {
+                        if (start is not { } origin)
+                            return;
+                        if (e.LeftButton != MouseButtonState.Pressed)
+                        {
+                            start = null;
+                            return;
+                        }
+                        var moved = e.GetPosition(grip) - origin;
+                        if (
+                            e.LeftButton == MouseButtonState.Pressed
+                            && (
+                                Math.Abs(moved.X) >= SystemParameters.MinimumHorizontalDragDistance
+                                || Math.Abs(moved.Y) >= SystemParameters.MinimumVerticalDragDistance
+                            )
+                        )
+                        {
+                            start = null;
+                            holder.Opacity = .45;
+                            try
+                            {
+                                DragDrop.DoDragDrop(grip, new DataObject("NoirHomeRow", row.Id), DragDropEffects.Move);
+                            }
+                            finally
+                            {
+                                holder.Opacity = 1;
+                            }
+                        }
+                    };
+                }
+                void Mark(DragEventArgs e)
+                {
+                    var slot = SlotAt(e);
+                    var ok = e.Data.GetDataPresent("NoirHomeRow") && slot >= 1;
+                    e.Effects = ok ? DragDropEffects.Move : DragDropEffects.None;
+                    marker.VerticalAlignment = slot > at ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+                    marker.Visibility = ok ? Visibility.Visible : Visibility.Collapsed;
+                    e.Handled = true;
+                }
+                holder.DragEnter += (_, e) => Mark(e);
+                holder.DragOver += (_, e) => Mark(e);
+                holder.DragLeave += (_, _) => marker.Visibility = Visibility.Collapsed;
+                holder.Drop += (_, e) =>
+                {
+                    marker.Visibility = Visibility.Collapsed;
+                    if (e.Data.GetData("NoirHomeRow") is string id && SlotAt(e) >= 1)
+                        Dropped(id, SlotAt(e));
+                    e.Handled = true;
+                };
                 foreach (var delta in new[] { -1, 1 })
                 {
                     var d = delta;
@@ -531,7 +647,9 @@ public partial class MainWindow
                     Commit();
                 };
                 line.Children.Add(visible);
-                rows.Children.Add(line);
+                holder.Children.Add(line);
+                holder.Children.Add(marker);
+                rows.Children.Add(holder);
             }
         }
         Draw();
@@ -543,6 +661,12 @@ public partial class MainWindow
         dialog.Action(T("Done", "تم"), () => dialog.Close(true), true);
         return dialog;
     }
+
+    // Six dots, drawn as round-capped points on the icon grid: the handle at the start of a row line.
+    const string GripGlyph = "M9,6 L9,6.1 M15,6 L15,6.1 M9,12 L9,12.1 M15,12 L15,12.1 M9,18 L9,18.1 M15,18 L15,18.1";
+
+    /// <summary>The open Edit Home sheet's reorder, as the drop handler calls it (row id, gap number); null when none is open.</summary>
+    internal Action<string, int>? homeEditorDrop;
 
     void HomeLayoutEditor(IEnumerable<string> available) => CreateHomeLayoutEditor(available);
 }

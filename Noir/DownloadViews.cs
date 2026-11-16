@@ -2082,6 +2082,11 @@ public partial class MainWindow
         var count = downloads.ActiveCount;
         var any = count > 0;
         DownloadsTop.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        if (any && topPulsePending)
+        {
+            topPulsePending = false;
+            Interactive.Pulse(DownloadsTop);
+        }
         if (topDownloadCount != count || DownloadsTop.Content == null)
         {
             topDownloadCount = count;

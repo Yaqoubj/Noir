@@ -444,7 +444,7 @@ public partial class MainWindow
                 Navigate("History");
                 var started = StripText();
                 var counts = Interactive.Enabled && plainText.Any(c => c is >= '1' and <= '9' or >= '١' and <= '٩');
-                await Task.Delay(800);
+                await Task.Delay(1200);
                 var landedText = StripText();
                 Navigate("History");
                 var again = StripText();
@@ -479,7 +479,7 @@ public partial class MainWindow
                 Interactive.Setting = savedSetting;
                 Interactive.ForgetCounts();
                 Navigate("History");
-                await Settle(1200);
+                await Settle(1600);
                 var countedFigures = Figures();
                 Check(
                     plainFigures.Count > 0 && plainFigures.SequenceEqual(countedFigures),

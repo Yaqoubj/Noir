@@ -771,6 +771,7 @@ public partial class MainWindow
             Template = PlainTemplate(),
         };
         open.Click += (_, _) => OpenDetails(group);
+        MakePosterDraggable(open, () => DragDataFor(group));
         System.Windows.Automation.AutomationProperties.SetName(open, item.Title + " details");
         var edge = new Border
         {

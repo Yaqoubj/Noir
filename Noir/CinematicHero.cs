@@ -162,8 +162,12 @@ public partial class MainWindow
         };
         b.Click += (_, _) => action();
         System.Windows.Automation.AutomationProperties.SetName(b, plain);
+        Interactive.Ripple(b);
         if (primary)
+        {
             Interactive.Magnet(b);
+            Interactive.Shine(b);
+        }
         return b;
     }
 
@@ -216,6 +220,7 @@ public partial class MainWindow
         var artwork = new Grid();
         media.Child = artwork;
         HeroArtwork(artwork, File.Exists(item.Backdrop) ? item.Backdrop : item.Poster, item.GroupKey);
+        Interactive.Parallax(grid, () => ParallaxLayerOf(grid));
         grid.Children.Add(media);
         var overlay = new Grid();
         while (artwork.Children.Count > 1)
@@ -542,6 +547,10 @@ public partial class MainWindow
         });
     }
 
+    // The backdrop layer HeroArtwork made inside a hero (null when effects are off), for Interactive.Parallax.
+    static FrameworkElement? ParallaxLayerOf(DependencyObject hero) =>
+        ViewElements(hero).OfType<Grid>().FirstOrDefault(g => Equals(g.Tag, "HeroParallax"));
+
     void HeroArtwork(Grid hero, string path, string key)
     {
         var fallback = new RadialGradientBrush(Color.FromRgb(62, 47, 35), Color.FromRgb(11, 11, 13))
@@ -560,7 +569,11 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
         };
-        viewport.Children.Add(image);
+        // The parallax layer holds the picture inside the clipping viewport (Interactive.Parallax shifts it).
+        var backdrop = new Grid();
+        backdrop.Children.Add(image);
+        viewport.Children.Add(backdrop);
+        Interactive.ParallaxLayer(backdrop);
         hero.Children.Add(viewport);
         Motion.Drift(image);
         var side = new LinearGradientBrush { StartPoint = new(0, .5), EndPoint = new(1, .5) };
@@ -829,6 +842,7 @@ public partial class MainWindow
             Background = Brush("#0B0B0D"),
         };
         HeroArtwork(grid, File.Exists(item.Backdrop) ? item.Backdrop : item.Poster, item.GroupKey);
+        Interactive.Parallax(grid, () => ParallaxLayerOf(grid));
         var panel = new StackPanel
         {
             Margin = new(

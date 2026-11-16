@@ -119,6 +119,7 @@ public partial class MainWindow
             DownloadName(card, name);
             Motion.ButtonFeedback(card);
             Interactive.Spotlight(card);
+            Interactive.Ripple(card);
             card.Click += (_, _) => Select(key);
             cards[key] = (card, mark, title);
             tabs.Children.Add(card);

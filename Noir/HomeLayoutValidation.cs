@@ -490,22 +490,22 @@ public partial class MainWindow
                         e.TranslatePoint(new Point(e.ActualWidth / 2, e.ActualHeight / 2), NavLinks).Y;
                     var middle = icons[3];
                     railMagnifier.Follow(Centre(middle));
-                    await Task.Delay(220);
+                    await Task.Delay(600);
                     double Grown(FrameworkElement e) =>
                         e.RenderTransform is TransformGroup g && g.Children.OfType<ScaleTransform>().FirstOrDefault() is { } s
                             ? s.ScaleX
                             : e.RenderTransform is ScaleTransform one ? one.ScaleX : 1;
                     Check(
-                        Math.Abs(Grown(middle) - 1.18) < .02
-                            && Math.Abs(Grown(icons[2]) - 1.08) < .03
-                            && Math.Abs(Grown(icons[4]) - 1.08) < .03
+                        Math.Abs(Grown(middle) - 1.30) < .02
+                            && Math.Abs(Grown(icons[2]) - 1.12) < .03
+                            && Math.Abs(Grown(icons[4]) - 1.12) < .03
                             && Math.Abs(Grown(icons[0]) - 1) < .01
                             && Math.Abs(Grown(icons[7]) - 1) < .01,
-                        "The rail icon under the pointer grows to 1.18, its neighbours to 1.08, the rest stay 1"
+                        "The rail icon under the pointer grows to 1.30, its neighbours to 1.12, the rest stay 1"
                             + $" ({Grown(icons[2]):0.00}/{Grown(middle):0.00}/{Grown(icons[4]):0.00})"
                     );
                     railMagnifier.Release();
-                    await Task.Delay(220);
+                    await Task.Delay(600);
                     Check(icons.All(i => Math.Abs(Grown(i) - 1) < .01), "The rail icons return to size when the pointer leaves");
                 }
                 var beats = (Interactive.Pops, Interactive.Pulses);
@@ -520,11 +520,233 @@ public partial class MainWindow
                     navItems[WatchlistNav].Icon.Background == null || effectsOn,
                     "The rail icon holder has no leftover background when effects are off"
                 );
-                await Task.Delay(800);
+                await Task.Delay(1100);
                 Check(
                     navItems.Values.All(i => i.Icon.Background == null),
                     "The rail pulse leaves no background behind once it ends"
                 );
+                // Third batch: ripple, shine, parallax, magnet reach, drag and drop.
+                {
+                    var quiet = ActionButton("x", () => { });
+                    var goldAction = ActionButton("x", () => { }, true);
+                    var pill = PillOption("x", () => { }, false);
+                    Check(
+                        Interactive.IsAttached(quiet, "ripple") == effectsOn
+                            && Interactive.IsAttached(pill, "ripple") == effectsOn
+                            && Interactive.IsAttached(goldAction, "ripple") == effectsOn
+                            && Interactive.IsAttached(goldAction, "shine") == effectsOn
+                            && !Interactive.IsAttached(quiet, "shine")
+                            && !Interactive.IsAttached(pill, "shine")
+                            && Interactive.IsAttached(gold, "shine") == effectsOn
+                            && Interactive.IsAttached(detailGold, "shine") == effectsOn
+                            && !Interactive.IsAttached(plainTile, "shine"),
+                        "Ripple attaches to quiet buttons and pills, shine only to gold buttons, when effects are on"
+                    );
+                    foreach (var (name, button, layer) in new[]
+                    {
+                        ("quiet button", quiet, "Ripple"),
+                        ("pill", pill, "Ripple"),
+                        ("gold button", goldAction, "Shine"),
+                    })
+                    {
+                        button.ApplyTemplate();
+                        Check(
+                            button.Template.FindName(layer, button) is Border { IsHitTestVisible: false },
+                            $"The {name} template carries a {layer} layer that cannot take clicks"
+                        );
+                    }
+                    var tabCard = new Button
+                    {
+                        Template = new ControlTemplate(typeof(Button))
+                        {
+                            VisualTree = Interactive.GlowRoot(new FrameworkElementFactory(typeof(Border)), 12),
+                        },
+                    };
+                    tabCard.ApplyTemplate();
+                    Check(tabCard.Template.FindName("Ripple", tabCard) is Border, "A tab-card template carries a Ripple layer");
+                    // The press that starts a ripple is only observed: it is not handled, so the click still goes through.
+                    var rippled = 0;
+                    var host = new StackPanel { Width = 200 };
+                    var probe = PillOption("probe", () => rippled++, false);
+                    host.Children.Add(probe);
+                    ContentPanel.Children.Add(host);
+                    UpdateLayout();
+                    var ripplesBefore = Interactive.Ripples;
+                    var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    {
+                        RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                        Source = probe,
+                    };
+                    probe.RaiseEvent(press);
+                    probe.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(!press.Handled && rippled == 1, "A ripple does not handle the press and does not swallow the click");
+                    Check(
+                        (Interactive.Ripples == ripplesBefore + 1) == effectsOn,
+                        "A press on a pill starts one ripple exactly when effects are on"
+                    );
+                    probe.FlowDirection = FlowDirection.RightToLeft;
+                    UpdateLayout();
+                    var rtlBefore = Interactive.Ripples;
+                    probe.RaiseEvent(
+                        new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                        {
+                            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent,
+                            Source = probe,
+                        }
+                    );
+                    Check((Interactive.Ripples == rtlBefore + 1) == effectsOn, "A ripple also runs on a right-to-left button");
+                    var gleam = ActionButton("shine", () => { }, true);
+                    host.Children.Add(gleam);
+                    UpdateLayout();
+                    var shinesBefore = Interactive.Shines;
+                    gleam.RaiseEvent(
+                        new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                        {
+                            RoutedEvent = UIElement.MouseEnterEvent,
+                            Source = gleam,
+                        }
+                    );
+                    Check(
+                        (Interactive.Shines == shinesBefore + 1) == effectsOn,
+                        "A gold button shines once when the pointer enters, exactly when effects are on"
+                    );
+                    await Task.Delay(750);
+                    Check(
+                        gleam.Template.FindName("Shine", gleam) is Border { Background: null, Opacity: 0 },
+                        "The shine leaves nothing drawn once it ends"
+                    );
+                    ContentPanel.Children.Remove(host);
+                    // Magnet reach: pulled within 40 px of the button, not beyond; the pull points at the pointer, up to 10 px.
+                    var near = Interactive.MagnetPullAt(new Point(-30, 20), 120, 40);
+                    var far = Interactive.MagnetPullAt(new Point(-60, 20), 120, 40);
+                    var corner = Interactive.MagnetPullAt(new Point(150, 70), 120, 40);
+                    var centre = Interactive.MagnetPullAt(new Point(60, 20), 120, 40);
+                    Check(
+                        near is { X: < -2 and >= -10 }
+                            && far == null
+                            && corner is { X: > 5 and <= 10, Y: > 5 and <= 10 }
+                            && centre is { X: 0, Y: 0 },
+                        "The magnet starts pulling 40 px out, points at the pointer and never pulls more than 10 px"
+                    );
+                    var parallaxLeft = Interactive.ParallaxOffset(new Point(0, 200), 1000, 400);
+                    var parallaxCorner = Interactive.ParallaxOffset(new Point(1000, 400), 1000, 400);
+                    Check(
+                        parallaxLeft is { X: 14, Y: 0 } && parallaxCorner is { X: -14, Y: -14 },
+                        "The hero backdrop shifts against the pointer, up to 14 px"
+                    );
+                    var heroOn = HomeFocusHero(unwatched, 400);
+                    var layerOn = ParallaxLayerOf(heroOn);
+                    Check(
+                        Interactive.IsAttached(heroOn, "parallax") == effectsOn
+                            && (layerOn != null) == effectsOn
+                            && (
+                                layerOn == null
+                                || layerOn.RenderTransform is TransformGroup bg
+                                    && bg.Children.OfType<ScaleTransform>().FirstOrDefault() is { ScaleX: >= 1.04 }
+                            ),
+                        "The Home hero backdrop gets the parallax layer (drawn at least 1.04 larger) when effects are on"
+                    );
+                    var savedSetting = Interactive.Setting;
+                    Interactive.Setting = () => false;
+                    var heroOff = HomeFocusHero(unwatched, 400);
+                    var offAction = ActionButton("x", () => { }, true);
+                    var offPill = PillOption("x", () => { }, false);
+                    var offCounts = (Interactive.Shines, Interactive.Ripples);
+                    offAction.RaiseEvent(
+                        new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+                        {
+                            RoutedEvent = UIElement.MouseEnterEvent,
+                            Source = offAction,
+                        }
+                    );
+                    Interactive.Setting = savedSetting;
+                    Check(
+                        !Interactive.IsAttached(heroOff, "parallax")
+                            && ParallaxLayerOf(heroOff) == null
+                            && !Interactive.IsAttached(offAction, "shine")
+                            && !Interactive.IsAttached(offAction, "ripple")
+                            && !Interactive.IsAttached(offPill, "ripple")
+                            && offCounts == (Interactive.Shines, Interactive.Ripples),
+                        "With effects off the hero, gold buttons and pills get no parallax, shine or ripple"
+                    );
+                    // Drag a poster onto the rail: a function that works with effects on or off.
+                    var dragKey = unwatched.GroupKey;
+                    var data = DragDataFor(store.EpisodesFor(dragKey));
+                    var hadIt = store.State.Watchlist.Contains(dragKey);
+                    store.State.Watchlist.Remove(dragKey);
+                    var hits = 0;
+                    var fake = new PosterDragData
+                    {
+                        Title = "x",
+                        InList = () => false,
+                        AddToList = () => { },
+                        Download = () => hits++,
+                    };
+                    var noDownload = new PosterDragData
+                    {
+                        Title = "y",
+                        InList = () => false,
+                        AddToList = () => { },
+                    };
+                    Check(
+                        PosterDropAllowed(WatchlistNav, data)
+                            && PosterDropAllowed(DownloadsNav, data) == (data.Download != null)
+                            && PosterDropAllowed(DownloadsNav, fake)
+                            && !PosterDropAllowed(DownloadsNav, noDownload)
+                            && PosterDropAllowed(WatchlistNav, noDownload)
+                            && !PosterDropAllowed(HomeNav, data)
+                            && (downloads == null || data.Download != null),
+                        "My List takes any dropped poster; Downloads only a poster that has a Download action; no other rail item does"
+                    );
+                    DropPoster(DownloadsNav, fake);
+                    DropPoster(DownloadsNav, noDownload);
+                    Check(hits == 1, "Dropping on Downloads runs the poster's Download action, and does nothing for a poster without one");
+                    DropPoster(WatchlistNav, data);
+                    Check(store.State.Watchlist.Contains(dragKey), "Dropping a poster on My List adds the title");
+                    var listSize = store.State.Watchlist.Count;
+                    DropPoster(WatchlistNav, data);
+                    Check(
+                        store.State.Watchlist.Contains(dragKey) && store.State.Watchlist.Count == listSize,
+                        "Dropping a title that is already in My List changes nothing (it is not removed)"
+                    );
+                    if (!hadIt)
+                        store.State.Watchlist.Remove(dragKey);
+                    draggingPoster = data;
+                    ShowDropTargets(true);
+                    var outlined = dropOutlines.Keys.ToList();
+                    var layerReady = System.Windows.Documents.AdornerLayer.GetAdornerLayer(WatchlistNav) != null;
+                    ShowDropTargets(false);
+                    draggingPoster = null;
+                    Check(
+                        (
+                            !layerReady
+                            || outlined.Contains(WatchlistNav) && outlined.Contains(DownloadsNav) == (data.Download != null)
+                        ) && dropOutlines.Count == 0,
+                        "While a poster is dragged the rail's My List (and Downloads, when it applies) show as drop targets, and the outlines go when it ends"
+                    );
+                    var ghost = BuildGhost(data);
+                    Check(
+                        ghost.Child is Border { Tag: "PosterGhost", IsHitTestVisible: false, Opacity: < 1 } && !ghost.IsOpen,
+                        "The drag copy is a see-through poster that cannot take the pointer"
+                    );
+                    var order = new HomeLayout
+                    {
+                        Rows = new[] { "continue", "a", "b", "c" }.Select(id => new HomeRowSetting { Id = id }).ToList(),
+                    };
+                    string Order() => string.Join(",", order.Rows.Select(r => r.Id));
+                    order.Reorder("c", 1);
+                    var afterC = Order();
+                    order.Reorder("a", 4);
+                    var afterA = Order();
+                    var lockedMoved = order.Reorder("continue", 3);
+                    order.Reorder("b", 0);
+                    Check(
+                        afterC == "continue,c,a,b" && afterA == "continue,c,b,a" && !lockedMoved && Order() == "continue,b,c,a",
+                        "Row reorder: a row lands in the chosen gap, nothing lands above Continue watching and it never moves ("
+                            + Order()
+                            + ")"
+                    );
+                }
                 Motion.Override = null;
             }
             // Every smart row that made it onto Home has at least SmartRowMin cards.
@@ -676,6 +898,50 @@ public partial class MainWindow
             );
             Capture(editor.Panel, "home-editor");
             editor.Close(false);
+            // Edit Home: drag a row's grip to reorder; the drop runs the same code the tests call here.
+            {
+                var dragEditor = CreateHomeLayoutEditor(HomeLayout.Defaults.Concat(["genre:Drama", "collection:Weekend"]));
+                await Settle();
+                var grips = Descendants(dragEditor.Body)
+                    .OfType<Border>()
+                    .Where(b => b.Tag is string t && t.StartsWith("HomeRowGrip:"))
+                    .ToList();
+                var lines = Descendants(dragEditor.Body)
+                    .OfType<Grid>()
+                    .Where(g => g.Tag is string t && t.StartsWith("HomeRowLine:"))
+                    .ToList();
+                Check(
+                    grips.Count == lines.Count
+                        && lines.Count > 5
+                        && lines.All(l => l.AllowDrop)
+                        && grips.Single(g => (string)g.Tag == "HomeRowGrip:continue").Child == null
+                        && grips.Where(g => (string)g.Tag != "HomeRowGrip:continue").All(g => g.Child is System.Windows.Shapes.Path),
+                    "Every Edit Home row has a drawn grip (none on the locked Continue row) and accepts drops"
+                );
+                homeEditorDrop!("genre:Drama", 1);
+                var saved = HomeLayout.Load(store.DataDirectory).Rows.Select(r => r.Id).ToList();
+                Check(
+                    saved[0] == "continue" && saved[1] == "genre:Drama",
+                    "Edit Home: dragging a row to the gap under Continue watching moves it there and saves (" + string.Join(",", saved.Take(3)) + ")"
+                );
+                homeEditorDrop("list", 0);
+                homeEditorDrop("continue", 6);
+                var locked = HomeLayout.Load(store.DataDirectory).Rows.Select(r => r.Id).ToList();
+                Check(
+                    locked[0] == "continue" && locked[1] == "list",
+                    "Edit Home: nothing can be dropped above Continue watching, and it cannot be moved (" + string.Join(",", locked.Take(3)) + ")"
+                );
+                Check(
+                    Descendants(dragEditor.Body)
+                        .OfType<Grid>()
+                        .Where(g => g.Tag is string t && t.StartsWith("HomeRowLine:"))
+                        .Select(g => ((string)g.Tag)["HomeRowLine:".Length..])
+                        .SequenceEqual(locked),
+                    "Edit Home redraws in the new order after a drop"
+                );
+                dragEditor.Close(false);
+                new HomeLayout().Save(store.DataDirectory);
+            }
             Navigate("Shows");
             SaveLibraryView("Poster", "M");
             Render();
@@ -736,6 +1002,24 @@ public partial class MainWindow
             var arabic = CreateHomeLayoutEditor(HomeLayout.Defaults);
             await Settle();
             Capture(arabic.Panel, "home-editor-ar");
+            {
+                // The same reorder in Arabic (right-to-left): the grip sits at the start of each line and the order still follows the drop.
+                var arabicRows = Descendants(arabic.Body)
+                    .OfType<Grid>()
+                    .Where(g => g.Tag is string t && t.StartsWith("HomeRowLine:"))
+                    .ToList();
+                // Read before the drop: a redraw detaches these lines.
+                var arabicReady = arabicRows.Count > 5 && arabicRows.All(r => r.AllowDrop && r.FlowDirection == FlowDirection.RightToLeft);
+                homeEditorDrop!("queue", 3);
+                var arabicSaved = HomeLayout.Load(store.DataDirectory).Rows.Select(r => r.Id).ToList();
+                Check(
+                    arabicReady
+                        && arabicSaved[0] == "continue"
+                        && arabicSaved.IndexOf("queue") == 2,
+                    "Edit Home in Arabic: rows are right-to-left, take drops, and the dropped row lands where it was put (" + string.Join(",", arabicSaved.Take(4)) + ")"
+                );
+                new HomeLayout().Save(store.DataDirectory);
+            }
             arabic.Close(false);
             SetLanguage("en");
             store.State.OnlineMetadata = false;

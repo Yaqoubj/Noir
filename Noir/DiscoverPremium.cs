@@ -441,6 +441,7 @@ public partial class MainWindow
             ToolTip = T("Explore {0}", "استكشف {0}", title.Name),
         };
         button.Click += (_, _) => _ = OpenDiscover(title);
+        MakePosterDraggable(button, () => DragDataFor(title));
         // Stream, Download and My List appear over the poster on hover or keyboard focus (U143).
         var quick = DiscoverQuickActions(title, existing);
         var frame = new Grid();
@@ -617,6 +618,7 @@ public partial class MainWindow
             HeroArtwork(artwork, File.Exists(title.Background) ? title.Background : title.Poster, title.Id);
         }
         Paint();
+        Interactive.Parallax(grid, () => ParallaxLayerOf(grid));
         if (!File.Exists(title.Background))
             _ = Fetch();
         async Task Fetch()

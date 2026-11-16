@@ -141,7 +141,7 @@ public partial class MainWindow
             var cast = CastStripFor(t);
             var actions = new WrapPanel { Margin = new(0, 16, 0, 0) };
             info.Children.Add(actions);
-            void Act(string text, Action action, bool primary = false)
+            Button Act(string text, Action action, bool primary = false)
             {
                 var b = ActionButton(
                     text,
@@ -154,6 +154,7 @@ public partial class MainWindow
                 );
                 b.Margin = new(0, 0, 8, 8);
                 actions.Children.Add(b);
+                return b;
             }
             if (!TrackerOnly)
             {
@@ -180,12 +181,14 @@ public partial class MainWindow
                 });
             }
             var listed = existing != null && store.State.Watchlist.Contains(existing.GroupKey);
-            Act(
+            var listAct = Act(
                 listed
                     ? T("In My List · click to remove", "في قائمتي · انقر للإزالة")
                     : T("Add to My List", "إضافة إلى قائمتي"),
                 () => ToggleDiscoveredWatchlist(activeTitle)
             );
+            if (listed)
+                Interactive.PopIfMarked(listAct, existing!.GroupKey);
             Act(T("Log", "تسجيل المشاهدة"), () => OpenLog(activeTitle));
             var full = ActionButton(T("Full page [[chevron]]", "الصفحة الكاملة [[chevron]]"), () =>
             {

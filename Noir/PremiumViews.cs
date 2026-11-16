@@ -190,7 +190,7 @@ public partial class MainWindow
                 );
         }
         var listed = store.State.Watchlist.Contains(item.GroupKey);
-        Tile(
+        var listTile = Tile(
             listed ? "[[check]]" : "[[plus]]",
             listed ? T("In My List", "في قائمتي") : T("Add to My List", "أضف إلى قائمتي"),
             () => ToggleWatchlist(item),
@@ -199,6 +199,9 @@ public partial class MainWindow
                 listed ? "في قائمتي · انقر للإزالة" : "أضف إلى قائمتي"
             )
         );
+        // The redrawn tile pops its icon when the title was just added (the same pop the hero and cards give).
+        if (listed)
+            Interactive.PopIfMarked(listTile, item.GroupKey);
         Tile(HistoryLiked(item) ? "[[heart-filled]]" : "[[heart]]", HistoryFavouriteLabel(item), () =>
             ToggleHistoryFavourite(item)
         );
