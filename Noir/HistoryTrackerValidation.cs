@@ -386,6 +386,50 @@ public partial class MainWindow
                 await Settle();
                 Shot("diary-after-import");
             }
+            // U164: History's gold pill slides to the chosen tab in the rebuilt row, in both reading directions.
+            // A hidden desktop reports Windows animations off; force them on so the effect is really exercised.
+            Motion.Override = true;
+            var wasArabic = Loc.Arabic;
+            foreach (var arabic in new[] { false, true })
+            {
+                SetLanguage(arabic ? "ar" : "en");
+                trackerTab = "Up next";
+                Navigate("History");
+                await Settle();
+                var landed = Interactive.Enabled;
+                foreach (var key in new[] { "Diary", "Shows", "Up next" })
+                {
+                    var tabs = Descendants(ContentPanel).OfType<Grid>().First(g => Equals(g.Tag, "HistoryTabs"));
+                    var label = key == "Up next" ? T("Up next", "التالي") : T(key);
+                    Descendants(tabs)
+                        .OfType<Button>()
+                        .First(b => System.Windows.Automation.AutomationProperties.GetName(b) == label)
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Task.Delay(500);
+                    UpdateLayout();
+                    tabs = Descendants(ContentPanel).OfType<Grid>().First(g => Equals(g.Tag, "HistoryTabs"));
+                    var now = Descendants(tabs)
+                        .OfType<Button>()
+                        .First(b => System.Windows.Automation.AutomationProperties.GetName(b) == label);
+                    Rect Bounds(FrameworkElement e) =>
+                        e.TransformToAncestor(ContentPanel).TransformBounds(new Rect(e.RenderSize));
+                    landed &=
+                        trackerTab == key
+                        && historyTabSlide != null
+                        && Math.Abs(Bounds(now).Left - Bounds(historyTabSlide.Indicator).Left) < 1.5
+                        && Math.Abs(Bounds(now).Width - Bounds(historyTabSlide.Indicator).Width) < 1.5;
+                }
+                Check(landed, "History's gold pill ends on the chosen tab after each switch (" + (arabic ? "ar" : "en") + ")");
+            }
+            Motion.Override = null;
+            SetLanguage(wasArabic ? "ar" : "en");
+            trackerTab = "Up next";
+            Navigate("History");
+            await Settle();
+            Check(
+                Descendants(ContentPanel).OfType<Border>().All(b => !Equals(b.Tag, "TabIndicator")) || Interactive.Enabled,
+                "With effects off the History tabs keep the plain selected pill"
+            );
         }
         catch (Exception error)
         {

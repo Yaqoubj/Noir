@@ -75,10 +75,14 @@ public partial class MainWindow
         menu.Items.Add(new Separator());
     }
 
+    string? historyTabFrom; // the tab the last click left, so the gold pill can slide from it in the rebuilt row
+    Interactive.Sliding? historyTabSlide; // null when effects are off or the row wraps
+
     FrameworkElement HistoryPillTabs()
     {
-        var row = new WrapPanel { Margin = new(0, 16, 0, 8) };
+        var row = new WrapPanel();
         var buttons = new List<Button>();
+        var byKey = new Dictionary<string, Button>();
         foreach (var tab in TrackerOnly ? new[] { "Shows", "Movies", "Upcoming" } : TrackerTabs)
         {
             var key = tab;
@@ -92,6 +96,7 @@ public partial class MainWindow
                         OpenLog(null);
                         return;
                     }
+                    historyTabFrom = trackerTab;
                     trackerTab = key;
                     trackerLimit = 60;
                     Render();
@@ -108,6 +113,7 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(button, label);
             row.Children.Add(button);
             buttons.Add(button);
+            byKey[key] = button;
             button.PreviewKeyDown += (_, e) =>
             {
                 var index = buttons.IndexOf(button);
@@ -122,7 +128,50 @@ public partial class MainWindow
                 }
             };
         }
-        return row;
+        // The page is rebuilt on every tab change, so the row cannot animate its own selection. The rebuilt row starts
+        // its gold pill on the tab that was left and slides it to the chosen one (U164). A row that wraps onto two
+        // lines keeps the plain look, and so does everything when interactive effects are off.
+        var from = historyTabFrom;
+        historyTabFrom = null;
+        historyTabSlide = null;
+        var host = new Grid { Margin = new(0, 16, 0, 8), Tag = "HistoryTabs" };
+        host.Children.Add(row);
+        if (Interactive.Slide(host) is { } slide && byKey.TryGetValue(trackerTab, out var chosen))
+        {
+            var pill = slide.Indicator;
+            host.Children.Remove(pill);
+            host.Children.Insert(0, pill);
+            pill.Background = Brush("#E4C084");
+            pill.BorderThickness = new(0);
+            pill.CornerRadius = new(999);
+            pill.Margin = new(0, 0, 0, 6);
+            void Sync(bool slideIn)
+            {
+                if (chosen.ActualWidth <= 0)
+                    return;
+                double Top(Button b) => b.TranslatePoint(new Point(0, 0), host).Y;
+                if (buttons.Any(b => Math.Abs(Top(b) - Top(chosen)) > 1))
+                {
+                    pill.Visibility = Visibility.Collapsed;
+                    chosen.Background = Brush("#E4C084");
+                    historyTabSlide = null;
+                    return;
+                }
+                pill.Visibility = Visibility.Visible;
+                chosen.Background = System.Windows.Media.Brushes.Transparent;
+                if (slideIn && from != null && byKey.TryGetValue(from, out var left) && left != chosen)
+                    slide.MoveTo(left, false);
+                slide.MoveTo(chosen, slideIn);
+                historyTabSlide = slide;
+            }
+            host.Loaded += (_, _) => Sync(true);
+            host.SizeChanged += (_, _) =>
+            {
+                if (host.IsLoaded)
+                    Sync(false);
+            };
+        }
+        return host;
     }
 
     List<Watched> RecentHistoryViewings() =>
