@@ -504,7 +504,7 @@ public partial class MainWindow
                 store.Log(e);
             }
         }
-        return Lift(body, edge);
+        return Lift(body, edge, true);
     }
 
     // What you can do with a title you have just met, without opening it first.

@@ -370,6 +370,25 @@ public partial class MainWindow
             store.Save();
         };
         ContentPanel.Children.Add(spoilers);
+        ContentPanel.Children.Add(
+            Heading(
+                "Interactive effects",
+                "Posters lean toward the pointer, and tiles glow under it. Off when Windows animations are off."
+            )
+        );
+        var effects = new CheckBox
+        {
+            Content = T("Interactive effects", "التأثيرات التفاعلية"),
+            IsChecked = store.State.InteractiveEffects,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(effects, "Interactive effects");
+        effects.Tag = "InteractiveEffects";
+        effects.Click += (_, _) =>
+        {
+            store.State.InteractiveEffects = effects.IsChecked == true;
+            store.Save();
+        };
+        ContentPanel.Children.Add(effects);
     }
 
     void RenderBackupSettings()

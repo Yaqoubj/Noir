@@ -59,6 +59,9 @@ public sealed class PlayerState
     public bool MarkWatchedAtCredits { get; set; } = true;
     public bool HideSpoilers { get; set; } = true;
 
+    // Pointer effects on posters, tiles and tabs (Settings > Appearance); also off when Windows animations are off.
+    public bool InteractiveEffects { get; set; } = true;
+
     // "en" or "ar"; Arabic also mirrors the library layout right-to-left.
     public string Language { get; set; } = "en";
 

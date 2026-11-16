@@ -740,6 +740,8 @@ public partial class MainWindow
         );
         Picture(menuButton.ContextMenu, "download-library-menu.png");
         menuButton.ContextMenu.IsOpen = false;
+        // The run uses a copy of a real profile, which may carry a remembered delete choice; this check is about the default.
+        downloads!.SetDeleteChoice(DownloadDeleteChoice.Ask);
         ShowDownloadDelete("Season 1", files);
         await Task.Delay(80);
         var deletion = FindSheet("Delete files")!;
@@ -834,6 +836,7 @@ public partial class MainWindow
                 && ContentPanel.FlowDirection == FlowDirection.RightToLeft,
             "The local library tabs and layout are Arabic and RTL"
         );
+        await CheckDownloadTabSlide(Check, "ar");
         HostPicture("download-library-ar.png");
         FindDownloads(item);
         await Task.Delay(80);
@@ -868,6 +871,59 @@ public partial class MainWindow
         SetLanguage("en");
         downloadsTab = "Queue";
         Navigate("Downloads");
+        await Task.Delay(300);
+        await CheckDownloadTabSlide(Check, "en");
+    }
+
+    // The gold outline of the Downloads tabs ends on the selected tab after a switch, in both reading directions.
+    async Task CheckDownloadTabSlide(Action<bool, string> Check, string language)
+    {
+        var keep = downloadsTab;
+        // A hidden desktop reports Windows animations off; force them on so the effect is really exercised.
+        Motion.Override = true;
+        Navigate("Downloads");
+        await Task.Delay(300);
+        Button Tab(string key) =>
+            Descendants(ContentPanel).OfType<Button>().First(b => Equals(b.Tag, "DownloadsTab:" + key));
+        Rect Bounds(FrameworkElement e) => e.TransformToAncestor(ContentPanel).TransformBounds(new Rect(e.RenderSize));
+        var effects = Interactive.Enabled;
+        var slide = downloadTabSlide;
+        Check(
+            (slide != null) == effects,
+            "Downloads tabs have the sliding outline exactly when effects are on (" + language + ")"
+        );
+        if (slide != null)
+        {
+            var ok = true;
+            foreach (var key in new[] { "Keep ready", "On this PC", "Queue" })
+            {
+                Tab(key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(450);
+                UpdateLayout();
+                var tab = Bounds(Tab(key));
+                var mark = Bounds(slide.Indicator);
+                ok &= Math.Abs(tab.Left - mark.Left) < 1.5 && Math.Abs(tab.Width - mark.Width) < 1.5;
+            }
+            Check(ok, "The tab outline ends on the selected tab after each switch (" + language + ")");
+            // On screen (the window's left-to-right frame), Queue is first in English and last in Arabic.
+            double Screen(string key) =>
+                Tab(key).TransformToAncestor(this).TransformBounds(new Rect(Tab(key).RenderSize)).Left;
+            Check(
+                language == "ar" ? Screen("Queue") > Screen("Keep ready") : Screen("Queue") < Screen("Keep ready"),
+                "Tab order follows the reading direction, so the outline slides to the right tab (" + language + ")"
+            );
+        }
+        Check(
+            Descendants(ContentPanel)
+                .OfType<Button>()
+                .Where(b => (b.Tag as string)?.StartsWith("DownloadsTab:") == true)
+                .All(b => Interactive.IsAttached(b) == effects),
+            "Downloads tab cards get the spotlight when effects are on (" + language + ")"
+        );
+        Motion.Override = null;
+        downloadsTab = keep;
+        Navigate("Downloads");
+        await Task.Delay(300);
     }
 
     // A status line is built from coloured runs, which TextBlock.Text does not report.

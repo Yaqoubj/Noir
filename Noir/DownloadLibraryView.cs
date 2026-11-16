@@ -8,6 +8,7 @@ namespace Noir;
 public partial class MainWindow
 {
     string? downloadsTab;
+    Interactive.Sliding? downloadTabSlide; // the outline under the tab cards of the Downloads page on screen; null when effects are off
     string downloadLibraryFilter = "All",
         downloadLibrarySort = "Recent";
     readonly HashSet<string> downloadLibraryExpanded = [];
@@ -57,7 +58,7 @@ public partial class MainWindow
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(content);
-        return new ControlTemplate(typeof(Button)) { VisualTree = border };
+        return new ControlTemplate(typeof(Button)) { VisualTree = Interactive.GlowRoot(border, 12) };
     }
 
     // The three tabs of Downloads, drawn as cards: an icon, the tab's name and its live line (U130).
@@ -67,13 +68,18 @@ public partial class MainWindow
         downloadsTab ??= downloads!.ActiveCount > 0 ? "Queue" : "On this PC";
         if (downloadsTab is not ("Queue" or "On this PC" or "Keep ready"))
             downloadsTab = "Queue";
-        var tabs = new System.Windows.Controls.Primitives.UniformGrid
+        var tabs = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        // The gold outline that slides between the tabs lives in this grid, over them.
+        var tabsHost = new Grid
         {
-            Rows = 1,
             MaxWidth = 1080,
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new(-5, 4, 0, Density.Pick(14, 18)),
+            Tag = "DownloadsTabs",
         };
+        tabsHost.Children.Add(tabs);
+        var slide = Interactive.Slide(tabsHost);
+        downloadTabSlide = slide;
         bool loaded = false;
         var cards = new Dictionary<string, (Button Card, System.Windows.Shapes.Path? Icon, TextBlock Name)>();
         void Card(string key, string icon, string name, TextBlock note)
@@ -112,6 +118,7 @@ public partial class MainWindow
             };
             DownloadName(card, name);
             Motion.ButtonFeedback(card);
+            Interactive.Spotlight(card);
             card.Click += (_, _) => Select(key);
             cards[key] = (card, mark, title);
             tabs.Children.Add(card);
@@ -119,8 +126,8 @@ public partial class MainWindow
         Card("Queue", "download", T("Queue", "قائمة التنزيل"), downloadsQueueNote!);
         Card("On this PC", "drive", T("On this PC", "على هذا الكمبيوتر"), downloadsPcNote!);
         Card("Keep ready", "check", T("Keep ready", "إبقاء الحلقات جاهزة"), downloadsReadyNote!);
-        page.Children.Insert(0, tabs);
-        void Select(string tab)
+        page.Children.Insert(0, tabsHost);
+        void Select(string tab, bool animate = true)
         {
             downloadsTab = tab;
             queue.Visibility = tab == "Queue" ? Visibility.Visible : Visibility.Collapsed;
@@ -129,20 +136,23 @@ public partial class MainWindow
             foreach (var (key, c) in cards)
             {
                 var on = key == tab;
-                c.Card.Background = Brush(on ? "#1F1B14" : "#141416");
-                c.Card.BorderBrush = Brush(on ? "#E4C084" : "#1FFFFFFF");
-                c.Card.BorderThickness = new(on ? 1.4 : 1);
+                // With the sliding outline the selected card keeps the plain card look; the outline carries the selection.
+                var plain = slide != null;
+                c.Card.Background = Brush(on && !plain ? "#1F1B14" : "#141416");
+                c.Card.BorderBrush = Brush(on && !plain ? "#E4C084" : "#1FFFFFFF");
+                c.Card.BorderThickness = new(on && !plain ? 1.4 : 1);
                 c.Name.Foreground = Brush(on ? "#F0D3A0" : "#F4F1EB");
                 if (c.Icon != null)
                     c.Icon.Stroke = Brush(on ? "#E4C084" : "#C7C2BC");
             }
+            slide?.MoveTo(cards[tab].Card, animate);
             if (tab == "On this PC" && !loaded)
             {
                 loaded = true;
                 _ = BuildDownloadLibrary(library);
             }
         }
-        Select(downloadsTab);
+        Select(downloadsTab, false);
     }
 
     async Task BuildDownloadLibrary(StackPanel host)

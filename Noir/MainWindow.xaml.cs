@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         NavLinks.LayoutUpdated += (_, _) => SlideNavIndicator();
         StartupTrace.Mark("UI built");
         store = new LibraryStore(dataDirectory);
+        Interactive.Setting = () => store.State.InteractiveEffects;
         StartupTrace.Mark("Library loaded");
         StartupTrace.Mark("ApplyLanguage started");
         ApplyLanguage();

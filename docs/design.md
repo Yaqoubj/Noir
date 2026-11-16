@@ -75,3 +75,9 @@ Surfaces `#0B0B0D` / `#141416` / `#161618` / `#1A1A1D`; edges `#26FFFFFF`–`#33
 - PC icons are stroked path geometry on a 24×24 grid (`Icon(geometry,size,color)` in `Noir/Shell.cs`, stroke 1.7, round joins and caps). New icons are added there as named constants.
 - Android and TV use the same paths as vector drawables, so an icon looks the same on every device.
 - A text character is never an icon. Arrows inside running text are fine.
+
+## Motion
+- PC has three pointer effects, all subtle: poster cards lean up to 3 degrees toward the pointer with a soft light that follows it; Home status tiles and Downloads tab cards glow gold under the pointer; the Downloads tab selection is an outline that slides to the new tab in about 220 ms.
+- They are render-only (transforms, opacity, brush centres), run only while the pointer is over the element, and never cause layout. Code is in `Noir/Interactive.cs`.
+- They are off when Settings > Appearance > "Interactive effects" is off, or when Windows animations are off (`SystemParameters.ClientAreaAnimation`).
+- Every new pointer effect must work right-to-left (measure in the element's own coordinates, check in Arabic) and must obey that setting.

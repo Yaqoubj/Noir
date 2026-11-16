@@ -29,7 +29,7 @@ public partial class MainWindow
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
         content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(content);
-        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = Interactive.GlowRoot(border, 12) };
         var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
         hover.Setters.Add(new Setter(Border.BorderBrushProperty, Brush("#59E4C084"), "Chrome"));
         hover.Setters.Add(new Setter(Border.BackgroundProperty, Brush("#1C1C1F"), "Chrome"));
@@ -79,6 +79,7 @@ public partial class MainWindow
             Cursor = System.Windows.Input.Cursors.Hand,
         };
         Motion.ButtonFeedback(tile);
+        Interactive.Spotlight(tile);
         tile.Click += (_, _) => open();
         return new(tile, head, detail, mark);
     }

@@ -11,7 +11,10 @@ namespace Noir;
 // One lifetime for each element's clocks; transforms compose with card hover and button press.
 static class Motion
 {
-    public static bool Enabled => SystemParameters.ClientAreaAnimation;
+    // Validation forces animations on, because a hidden desktop reports them off.
+    internal static bool? Override { get; set; }
+
+    public static bool Enabled => Override ?? SystemParameters.ClientAreaAnimation;
 
     sealed class Lifetime
     {

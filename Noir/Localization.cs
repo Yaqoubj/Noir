@@ -273,6 +273,9 @@ static class Loc
         ["Back up, restore, export"] = "نسخ احتياطي، استعادة، تصدير",
         ["Background, shortcuts, about"] = "الخلفية، الاختصارات، حول",
         ["Language"] = "اللغة",
+        ["Interactive effects"] = "التأثيرات التفاعلية",
+        ["Posters lean toward the pointer, and tiles glow under it. Off when Windows animations are off."] =
+            "تميل الملصقات نحو المؤشر وتتوهج البلاطات تحته. تتوقف عند إيقاف رسوم Windows المتحركة.",
         ["Side rail"] = "الشريط الجانبي",
         ["Automatic"] = "تلقائي",
         ["Labels"] = "مع الأسماء",

@@ -436,8 +436,11 @@ public partial class MainWindow
     }
 
     // Cards lift slightly and gain a gold edge on hover or keyboard focus.
-    static FrameworkElement Lift(FrameworkElement card, Border? edge = null)
+    // Poster cards pass tilt: the picture also leans toward the pointer with a light that follows it (Interactive.cs).
+    static FrameworkElement Lift(FrameworkElement card, Border? edge = null, bool tilt = false)
     {
+        if (tilt && edge != null)
+            Interactive.Tilt(card, edge);
         var shadow = new System.Windows.Media.Effects.DropShadowEffect
         {
             Color = Color.FromRgb(0, 0, 0),
@@ -650,7 +653,7 @@ public partial class MainWindow
             line.Visibility = Visibility.Collapsed;
         }
         LazyMenu(panel, item);
-        return FollowHomeHero(HoverCard(Lift(panel, edge), group, edge), () => item);
+        return FollowHomeHero(HoverCard(Lift(panel, edge, true), group, edge), () => item);
     }
 
     void RailCatalog(

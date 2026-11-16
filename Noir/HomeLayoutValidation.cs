@@ -412,6 +412,42 @@ public partial class MainWindow
                     || quick.Any(n => n.StartsWith("Stream now")) && quick.Any(n => n.StartsWith("Download")),
                 "U125 a title that is not on this PC offers Stream now and Download on hover (" + string.Join(", ", quick) + ")"
             );
+            // Pointer effects (Interactive.cs): attached when on, absent when the setting is off.
+            {
+                Motion.Override = true;
+                var effectsOn = Motion.Enabled && store.State.InteractiveEffects;
+                var motionGroup = store.EpisodesFor(unwatched.GroupKey);
+                var poster = PosterCard(motionGroup);
+                var tile = NewStatusTile("drive", "motion-check", () => { }).Root;
+                Check(
+                    Interactive.Enabled == effectsOn,
+                    "Interactive effects follow the setting and Windows animations (" + effectsOn + ")"
+                );
+                Check(
+                    Interactive.IsAttached(poster) == effectsOn
+                        && (Descendants(poster).OfType<Border>().Any(b => Equals(b.Tag, "PosterGlare") && !b.IsHitTestVisible)
+                            == effectsOn),
+                    "A poster card gets the tilt and a glare layer that cannot take clicks, when effects are on"
+                );
+                tile.ApplyTemplate();
+                Check(
+                    Interactive.IsAttached(tile) == effectsOn
+                        && (tile.Template.FindName("Glow", tile) is Border) == true,
+                    "A status tile gets the spotlight and its template carries the glow layer"
+                );
+                var saved = Interactive.Setting;
+                Interactive.Setting = () => false;
+                var offPoster = PosterCard(motionGroup);
+                var offTile = NewStatusTile("drive", "motion-check", () => { }).Root;
+                Interactive.Setting = saved;
+                Motion.Override = null;
+                Check(
+                    !Interactive.IsAttached(offPoster)
+                        && !Interactive.IsAttached(offTile)
+                        && !Descendants(offPoster).OfType<Border>().Any(b => Equals(b.Tag, "PosterGlare")),
+                    "With Interactive effects off neither poster nor tile gets a handler or a glare layer"
+                );
+            }
             // Every smart row that made it onto Home has at least SmartRowMin cards.
             var smartNames = SmartLists.Ids.Select(SmartName).ToHashSet();
             var thin = ContentPanel
