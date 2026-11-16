@@ -211,6 +211,7 @@ public static class PreviewHost
         public FrameworkElement? Overlay;
         UIElement? original;
         WebView2CompositionControl? web;
+        static bool webBroken;
         VideoView? video;
         LibVLC? engine;
         LibVLCSharp.Shared.MediaPlayer? player;
@@ -370,6 +371,11 @@ public static class PreviewHost
                 }
                 if (id.Length > 0)
                 {
+                    if (webBroken)
+                    {
+                        Dispose();
+                        return;
+                    }
                     var environment = await CoreWebView2Environment.CreateAsync(
                         userDataFolder: Path.Combine(folder, "review-browser")
                     );
@@ -502,8 +508,26 @@ public static class PreviewHost
                 active = null;
             if (web != null)
             {
-                web.Dispose();
+                // Clear the field first: if the control cannot be disposed, the next call must not try again
+                // (the error box takes focus, which calls Dispose again, and the box would repeat for ever).
+                var browser = web;
                 web = null;
+                try
+                {
+                    browser.Dispose();
+                }
+                catch (Exception e)
+                    when (e is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+                {
+                    // The control's Dispose needs the Windows SDK projection library. Without it, stop the page and
+                    // show no more trailer previews in this run, so nothing piles up.
+                    webBroken = true;
+                    try
+                    {
+                        browser.CoreWebView2?.Navigate("about:blank");
+                    }
+                    catch (Exception inner) when (inner is not OutOfMemoryException) { }
+                }
             }
             if (video != null)
             {
