@@ -116,6 +116,19 @@ public partial class MainWindow
                     Runtime = "45 min",
                 },
             };
+            // The hover trailer preview's browser control needs the Windows SDK projection library to clean up. When the
+            // app did not ship it, Dispose threw on every focus change and the error box repeated without end.
+            var previewDisposes = false;
+            try
+            {
+                new Microsoft.Web.WebView2.Wpf.WebView2CompositionControl().Dispose();
+                previewDisposes = true;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                store.Log(e);
+            }
+            Check(previewDisposes, "Trailer preview browser control can be created and disposed");
             foreach (var width in new[] { 1320, 1440 })
             {
                 Width = width;
