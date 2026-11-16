@@ -439,6 +439,11 @@ public partial class MainWindow
                 Interactive.Setting = () => false;
                 var offPoster = PosterCard(motionGroup);
                 var offTile = NewStatusTile("drive", "motion-check", () => { }).Root;
+                var offGold = HeroGold("x", () => { });
+                var offBeats = (Interactive.Pops, Interactive.Pulses);
+                Interactive.Pop(offGold);
+                PulseNav(WatchlistNav);
+                var offInert = offBeats == (Interactive.Pops, Interactive.Pulses);
                 Interactive.Setting = saved;
                 Motion.Override = null;
                 Check(
@@ -447,6 +452,80 @@ public partial class MainWindow
                         && !Descendants(offPoster).OfType<Border>().Any(b => Equals(b.Tag, "PosterGlare")),
                     "With Interactive effects off neither poster nor tile gets a handler or a glare layer"
                 );
+                Check(
+                    !Interactive.IsAttached(offGold)
+                        && !(offGold.RenderTransform is TransformGroup offGroup
+                            && offGroup.Children.OfType<TranslateTransform>().Any())
+                        && !(offGold.RenderTransform is TranslateTransform)
+                        && offInert,
+                    "With effects off the gold button has no magnet and pops and pulses do nothing"
+                );
+                // Second batch: magnetic gold buttons, rail magnification, feedback pops and pulses.
+                Motion.Override = true;
+                var gold = HeroGold("x", () => { });
+                var detailGold = DetailTile("[[play]]", "Play", () => { }, null, true);
+                var plainTile = DetailTile("[[play]]", "Trailer", () => { });
+                Check(
+                    Interactive.IsAttached(gold) == effectsOn
+                        && Interactive.IsAttached(detailGold) == effectsOn
+                        && !Interactive.IsAttached(plainTile)
+                        && (gold.RenderTransform is TransformGroup gg && gg.Children.OfType<TranslateTransform>().Any())
+                            == effectsOn,
+                    "Gold hero and title-page buttons are magnetic when effects are on; other buttons are not"
+                );
+                var clicked = 0;
+                var magnetic = HeroGold("x", () => clicked++);
+                magnetic.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(clicked == 1, "A magnetic gold button still takes its click");
+                UpdateNavSelection();
+                UpdateLayout();
+                Check(
+                    Interactive.IsAttached(NavLinks) == effectsOn && (railMagnifier != null) == effectsOn,
+                    "The rail magnifier is attached exactly when effects are on"
+                );
+                if (railMagnifier != null)
+                {
+                    var icons = navItems.Values.Select(i => i.Icon).ToList();
+                    double Centre(FrameworkElement e) =>
+                        e.TranslatePoint(new Point(e.ActualWidth / 2, e.ActualHeight / 2), NavLinks).Y;
+                    var middle = icons[3];
+                    railMagnifier.Follow(Centre(middle));
+                    await Task.Delay(220);
+                    double Grown(FrameworkElement e) =>
+                        e.RenderTransform is TransformGroup g && g.Children.OfType<ScaleTransform>().FirstOrDefault() is { } s
+                            ? s.ScaleX
+                            : e.RenderTransform is ScaleTransform one ? one.ScaleX : 1;
+                    Check(
+                        Math.Abs(Grown(middle) - 1.18) < .02
+                            && Math.Abs(Grown(icons[2]) - 1.08) < .03
+                            && Math.Abs(Grown(icons[4]) - 1.08) < .03
+                            && Math.Abs(Grown(icons[0]) - 1) < .01
+                            && Math.Abs(Grown(icons[7]) - 1) < .01,
+                        "The rail icon under the pointer grows to 1.18, its neighbours to 1.08, the rest stay 1"
+                            + $" ({Grown(icons[2]):0.00}/{Grown(middle):0.00}/{Grown(icons[4]):0.00})"
+                    );
+                    railMagnifier.Release();
+                    await Task.Delay(220);
+                    Check(icons.All(i => Math.Abs(Grown(i) - 1) < .01), "The rail icons return to size when the pointer leaves");
+                }
+                var beats = (Interactive.Pops, Interactive.Pulses);
+                Interactive.Pop(gold);
+                PulseNav(WatchlistNav);
+                PulseNav(DownloadsNav);
+                Check(
+                    effectsOn == (Interactive.Pops == beats.Pops + 1 && Interactive.Pulses == beats.Pulses + 2),
+                    "A pop and the rail pulses run exactly when effects are on"
+                );
+                Check(
+                    navItems[WatchlistNav].Icon.Background == null || effectsOn,
+                    "The rail icon holder has no leftover background when effects are off"
+                );
+                await Task.Delay(800);
+                Check(
+                    navItems.Values.All(i => i.Icon.Background == null),
+                    "The rail pulse leaves no background behind once it ends"
+                );
+                Motion.Override = null;
             }
             // Every smart row that made it onto Home has at least SmartRowMin cards.
             var smartNames = SmartLists.Ids.Select(SmartName).ToHashSet();

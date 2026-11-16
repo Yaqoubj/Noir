@@ -491,6 +491,10 @@ public partial class MainWindow
             {
                 if (cardEntranceCount >= 10)
                     break;
+                // A panel can load outside the page (a sheet, an overlay) or after the page was rebuilt under it;
+                // TransformToAncestor throws there, and that surfaced as an error box when Windows animations are on.
+                if (!card.IsDescendantOf(ContentScroll))
+                    continue;
                 var bounds = card.TransformToAncestor(ContentScroll).TransformBounds(new Rect(card.RenderSize));
                 if (
                     bounds.Right <= 0
@@ -573,6 +577,8 @@ public partial class MainWindow
         list.ToolTip = T(listed ? "In My List · click to remove" : "Add to My List");
         System.Windows.Automation.AutomationProperties.SetName(list, (string)list.ToolTip + " " + item.Title);
         list.Padding = new(12, 7, 12, 7);
+        if (listed)
+            Interactive.PopIfMarked(list, item.GroupKey);
         row.Children.Add(list);
         return overlay;
     }

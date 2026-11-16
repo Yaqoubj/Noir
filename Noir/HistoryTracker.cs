@@ -235,6 +235,7 @@ public partial class MainWindow
         );
         summary.VerticalAlignment = VerticalAlignment.Center;
         summary.Margin = new(0, 0, 16, 0);
+        Interactive.CountDigits(summary, "history-strip");
         grid.Children.Add(summary);
         grid.Children.Add(goal);
         if (HistorySyncLink() is { } syncLink)
@@ -927,26 +928,26 @@ public partial class MainWindow
             var stream = SmallRound("[[play]]", T("Stream", "بث") + " " + EpisodeTag(next), () => StreamItem(next));
             tools.Children.Add(stream);
         }
-        tools.Children.Add(
-            CheckCircle(
-                false,
-                T("Mark {0} watched", "تسجيل مشاهدة {0}", EpisodeTag(next)),
-                () =>
-                {
-                    historyContinued = show.GroupKey;
-                    LogBatch(
-                        [new(next, DateTimeOffset.UtcNow)],
-                        T("{0} {1} watched", "تم تسجيل مشاهدة {0} {1}", show.Title, EpisodeTag(next)),
-                        next
-                    );
-                },
-                40
-            )
+        var check = CheckCircle(
+            false,
+            T("Mark {0} watched", "تسجيل مشاهدة {0}", EpisodeTag(next)),
+            () =>
+            {
+                historyContinued = show.GroupKey;
+                LogBatch(
+                    [new(next, DateTimeOffset.UtcNow)],
+                    T("{0} {1} watched", "تم تسجيل مشاهدة {0} {1}", show.Title, EpisodeTag(next)),
+                    next
+                );
+            },
+            40
         );
+        tools.Children.Add(check);
         if (historyContinued == show.GroupKey)
         {
             historyContinued = "";
             card.Loaded += (_, _) => HistoryPop(card);
+            Interactive.Pop(check);
         }
         LazyMenu(card, next);
         tools.Children.Add(MoreButton(next));

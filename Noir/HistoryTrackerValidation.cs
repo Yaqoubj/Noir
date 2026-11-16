@@ -421,6 +421,72 @@ public partial class MainWindow
                 }
                 Check(landed, "History's gold pill ends on the chosen tab after each switch (" + (arabic ? "ar" : "en") + ")");
             }
+            // Counting numbers: the totals line ends on exactly the text it shows with effects off, in both languages,
+            // and a second drawing of the same page does not count again.
+            foreach (var arabic in new[] { false, true })
+            {
+                SetLanguage(arabic ? "ar" : "en");
+                string StripText()
+                {
+                    var strip = Descendants(ContentPanel)
+                        .OfType<FrameworkElement>()
+                        .First(e => e.Tag as string == "HistoryStatsStrip");
+                    return Descendants(strip).OfType<TextBlock>().First().Text;
+                }
+                var savedSetting = Interactive.Setting;
+                Interactive.Setting = () => false;
+                trackerTab = "Up next";
+                Navigate("History");
+                await Settle();
+                var plainText = StripText();
+                Interactive.Setting = savedSetting;
+                Interactive.ForgetCounts();
+                Navigate("History");
+                var started = StripText();
+                var counts = Interactive.Enabled && plainText.Any(c => c is >= '1' and <= '9' or >= '١' and <= '٩');
+                await Task.Delay(800);
+                var landedText = StripText();
+                Navigate("History");
+                var again = StripText();
+                var language = arabic ? "ar" : "en";
+                Check(
+                    landedText == plainText && (!counts || started != plainText),
+                    "The History totals count up and end on the same text as with effects off (" + language + ")"
+                );
+                Check(again == plainText, "Drawing the same History page again does not count again (" + language + ")");
+                Check(
+                    Interactive.CountFrame(plainText, 1) == plainText
+                        && Interactive.CountFrame("1,234 مشاهدة · 12.5 ساعة", 1) == "1,234 مشاهدة · 12.5 ساعة"
+                        && Interactive.CountFrame("١٬٢٣٤ مشاهدة · ١٢٫٥ ساعة", 1) == "١٬٢٣٤ مشاهدة · ١٢٫٥ ساعة"
+                        && Interactive.CountFrame("1,234 viewings · 12.5 hours", 0) == "0 viewings · 0.0 hours",
+                    "Number frames keep grouping, decimals and Arabic digits (" + language + ")"
+                );
+            }
+            {
+                SetLanguage("en");
+                List<string> Figures() =>
+                    Descendants(ContentPanel)
+                        .OfType<TextBlock>()
+                        .Where(t => t.FontSize is 27 or 36)
+                        .Select(t => t.Text)
+                        .ToList();
+                var savedSetting = Interactive.Setting;
+                Interactive.Setting = () => false;
+                trackerTab = "Stats";
+                Navigate("History");
+                await Settle(1200);
+                var plainFigures = Figures();
+                Interactive.Setting = savedSetting;
+                Interactive.ForgetCounts();
+                Navigate("History");
+                await Settle(1200);
+                var countedFigures = Figures();
+                Check(
+                    plainFigures.Count > 0 && plainFigures.SequenceEqual(countedFigures),
+                    "The big figures on History's Stats tab end on the same text as with effects off ("
+                        + string.Join(", ", countedFigures) + ")"
+                );
+            }
             Motion.Override = null;
             SetLanguage(wasArabic ? "ar" : "en");
             trackerTab = "Up next";

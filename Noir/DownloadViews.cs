@@ -1203,6 +1203,7 @@ public partial class MainWindow
                         Status.Text = $"Queued {ids.Count} files for this PC.";
                         window.Close(true);
                         ShowDownloads();
+                        PulseNav(DownloadsNav);
                     }
                     catch (Exception e)
                     {

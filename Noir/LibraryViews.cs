@@ -949,10 +949,16 @@ public partial class MainWindow
 
     void ToggleWatchlist(VideoItem item)
     {
-        if (!store.State.Watchlist.Add(item.GroupKey))
+        var added = store.State.Watchlist.Add(item.GroupKey);
+        if (!added)
             store.State.Watchlist.Remove(item.GroupKey);
         store.TouchMobileField("list:" + item.GroupKey);
         store.Save();
+        if (added)
+        {
+            Interactive.Mark(item.GroupKey);
+            PulseNav(WatchlistNav);
+        }
         Render();
     }
 

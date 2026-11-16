@@ -53,6 +53,7 @@ public partial class App : Application
         bool validate = false;
 #if NOIR_VALIDATE
         validate = e.Args.Contains("--validate");
+        Motion.Quiet = validate;
 #endif
         for (int i = 0; i < e.Args.Length; i++)
         {

@@ -402,6 +402,7 @@ public partial class MainWindow
         head.Children.Add(Text("TIME WATCHED", 10, "#E4C084", FontWeights.SemiBold));
         var big = Text(Duration(total), 36, weight: FontWeights.Bold);
         big.Margin = new(0, 6, 0, 4);
+        Interactive.CountDigits(big, "stats-total");
         head.Children.Add(big);
         var monthStart = new DateTimeOffset(
             DateTime.Today.Year,
@@ -433,18 +434,21 @@ public partial class MainWindow
         headline.Child = head;
         ContentPanel.Children.Add(headline);
         var cards = new WrapPanel();
-        cards.Children.Add(StatCard("episodes watched", episodes.Count.ToString()));
-        cards.Children.Add(StatCard("shows", episodes.Select(v => v.Item.GroupKey).Distinct().Count().ToString()));
-        cards.Children.Add(StatCard("movies", movies.Count.ToString()));
+        cards.Children.Add(StatCard("episodes watched", episodes.Count.ToString(), "stats-episodes"));
+        cards.Children.Add(
+            StatCard("shows", episodes.Select(v => v.Item.GroupKey).Distinct().Count().ToString(), "stats-shows")
+        );
+        cards.Children.Add(StatCard("movies", movies.Count.ToString(), "stats-movies"));
         cards.Children.Add(
             StatCard(
                 streak.Current > 0 ? "day streak · best " + streak.Longest : "best streak (days)",
-                (streak.Current > 0 ? streak.Current : streak.Longest).ToString()
+                (streak.Current > 0 ? streak.Current : streak.Longest).ToString(),
+                "stats-streak"
             )
         );
         var phone = views.Count(v => v.Source.Contains("Android"));
         if (phone > 0)
-            cards.Children.Add(StatCard("watched on your phone", $"{phone * 100 / views.Count}%"));
+            cards.Children.Add(StatCard("watched on your phone", $"{phone * 100 / views.Count}%", "stats-phone"));
         var binge = episodes
             .Where(v => v.Precise)
             .GroupBy(v => (v.Item.GroupKey, v.At.ToLocalTime().Date))

@@ -68,6 +68,20 @@ public partial class MainWindow
         UpdateNavSelection();
     }
 
+    /// <summary>One soft gold pulse on a rail icon (feedback that something landed in My List or Downloads).</summary>
+    void PulseNav(Button button)
+    {
+        if (navItems.TryGetValue(button, out var item))
+            Interactive.Pulse(item.Icon);
+    }
+
+    Interactive.Magnifier? railMagnifier;
+
+    // The rail's icons grow toward the pointer. The rail's buttons live for the whole session while their icons are
+    // rebuilt with the rail, so the magnifier looks the icons up each time it runs.
+    void AttachRailEffects() =>
+        railMagnifier ??= Interactive.Magnify(NavLinks, () => navItems.Values.Select(i => (FrameworkElement)i.Icon));
+
     void SetNavIcon(Button button, FrameworkElement icon)
     {
         if (navItems.TryGetValue(button, out var item))
@@ -76,6 +90,7 @@ public partial class MainWindow
 
     void UpdateNavSelection()
     {
+        AttachRailEffects();
         var current =
             page == "History" && trackerTab == "Upcoming"
                 ? UpcomingNav

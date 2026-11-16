@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace Noir;
 
@@ -285,4 +286,339 @@ static class Interactive
     }
 
     public static Sliding? Slide(Grid host) => Enabled ? new Sliding(host) : null;
+
+    // ---- Second batch: magnetic gold buttons, rail magnification, counting numbers, feedback pops and pulses ----
+
+    /// <summary>How many pops and pulses have started, for the validation suites.</summary>
+    internal static int Pops { get; private set; }
+
+    internal static int Pulses { get; private set; }
+
+    /// <summary>The element's own transform of this type, added to its RenderTransform without losing what was there.</summary>
+    static T Own<T>(FrameworkElement element)
+        where T : Transform, new()
+    {
+        if (element.RenderTransform is T { IsFrozen: false } found)
+            return found;
+        var group = element.RenderTransform as TransformGroup;
+        if (group == null || group.IsFrozen)
+        {
+            group = new TransformGroup();
+            if (element.RenderTransform is { } existing && existing != Transform.Identity)
+                group.Children.Add(existing.CloneCurrentValue());
+            element.RenderTransform = group;
+        }
+        var mine = group.Children.OfType<T>().FirstOrDefault();
+        if (mine != null)
+            return mine;
+        mine = new T();
+        group.Children.Add(mine);
+        return mine;
+    }
+
+    /// <summary>
+    /// The primary gold button is pulled a few pixels toward the pointer while the pointer is over it, and springs back
+    /// on leave. The shift is applied to the render only, so the click lands where the button is drawn and layout is untouched.
+    /// </summary>
+    public static void Magnet(Button button)
+    {
+        if (!Claim(button))
+            return;
+        var shift = Own<TranslateTransform>(button);
+
+        void Move(object? sender, MouseEventArgs e)
+        {
+            if (!Enabled || button.ActualWidth <= 0 || button.ActualHeight <= 0)
+                return;
+            // Measured in the button's own (mirrored in Arabic) coordinates, so the pull points at the pointer either way.
+            var at = e.GetPosition(button);
+            var nx = Math.Clamp((at.X - button.ActualWidth / 2) / (button.ActualWidth / 2), -1, 1);
+            var ny = Math.Clamp((at.Y - button.ActualHeight / 2) / (button.ActualHeight / 2), -1, 1);
+            Motion.To(button, shift, TranslateTransform.XProperty, nx * 5, 90);
+            Motion.To(button, shift, TranslateTransform.YProperty, ny * 5, 90);
+        }
+        void Release()
+        {
+            button.MouseMove -= Move;
+            Motion.To(button, shift, TranslateTransform.XProperty, 0, 260);
+            Motion.To(button, shift, TranslateTransform.YProperty, 0, 260);
+        }
+        button.MouseEnter += (_, e) =>
+        {
+            if (!Enabled)
+                return;
+            button.MouseMove -= Move;
+            button.MouseMove += Move;
+            Move(null, e);
+        };
+        button.MouseLeave += (_, _) => Release();
+        button.Unloaded += (_, _) =>
+        {
+            button.MouseMove -= Move;
+            Rest(button, shift, TranslateTransform.XProperty, TranslateTransform.YProperty);
+            shift.X = shift.Y = 0;
+        };
+    }
+
+    /// <summary>
+    /// The side rail's icons grow toward the pointer: about 1.18 under it, 1.08 for the neighbours, 1 beyond. Only the
+    /// icon's own render transform changes, never the button's layout.
+    /// </summary>
+    public sealed class Magnifier
+    {
+        readonly Panel rail;
+        readonly Func<IEnumerable<FrameworkElement>> icons;
+
+        internal Magnifier(Panel rail, Func<IEnumerable<FrameworkElement>> icons)
+        {
+            this.rail = rail;
+            this.icons = icons;
+            rail.MouseMove += (_, e) =>
+            {
+                if (Enabled)
+                    Follow(e.GetPosition(rail).Y);
+            };
+            rail.MouseLeave += (_, _) => Release();
+            rail.Unloaded += (_, _) => Release(false);
+        }
+
+        /// <summary>The scale of an icon whose centre is <paramref name="pitches"/> item heights from the pointer.</summary>
+        public static double ScaleAt(double pitches) =>
+            pitches <= 1 ? 1.18 - .10 * pitches
+            : pitches < 2 ? 1.08 - .08 * (pitches - 1)
+            : 1;
+
+        /// <summary>Applies the magnification for a pointer at <paramref name="y"/> in the rail's coordinates.</summary>
+        public void Follow(double y)
+        {
+            var shown = icons().Where(i => i.IsVisible && i.ActualHeight > 0 && i.IsDescendantOf(rail)).ToList();
+            if (shown.Count == 0)
+                return;
+            var centres = shown.Select(i => i.TranslatePoint(new Point(i.ActualWidth / 2, i.ActualHeight / 2), rail).Y).ToList();
+            var pitch = centres.Count > 1 ? Math.Max(20, centres.Zip(centres.Skip(1), (a, b) => Math.Abs(b - a)).Min()) : 40;
+            for (var n = 0; n < shown.Count; n++)
+                Set(shown[n], ScaleAt(Math.Abs(centres[n] - y) / pitch), true);
+        }
+
+        public void Release(bool animate = true)
+        {
+            foreach (var icon in icons())
+                if (icon.RenderTransform is TransformGroup or ScaleTransform)
+                    Set(icon, 1, animate);
+        }
+
+        static void Set(FrameworkElement icon, double value, bool animate)
+        {
+            icon.RenderTransformOrigin = new(.5, .5);
+            var scale = Own<ScaleTransform>(icon);
+            if (animate)
+            {
+                Motion.To(icon, scale, ScaleTransform.ScaleXProperty, value, 90);
+                Motion.To(icon, scale, ScaleTransform.ScaleYProperty, value, 90);
+            }
+            else
+            {
+                Rest(icon, scale, ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty);
+                scale.ScaleX = scale.ScaleY = value;
+            }
+        }
+    }
+
+    /// <summary>Attaches the rail magnification once; null when effects are off or it is already attached.</summary>
+    public static Magnifier? Magnify(Panel rail, Func<IEnumerable<FrameworkElement>> icons) =>
+        Claim(rail) ? new Magnifier(rail, icons) : null;
+
+    static System.Windows.Shapes.Path? FirstIcon(DependencyObject root)
+    {
+        for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++)
+        {
+            var child = VisualTreeHelper.GetChild(root, n);
+            if (child is System.Windows.Shapes.Path path)
+                return path;
+            if (FirstIcon(child) is { } deeper)
+                return deeper;
+        }
+        return null;
+    }
+
+    static DoubleAnimationUsingKeyFrames Beat(double peak, int ms)
+    {
+        var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(
+            new EasingDoubleKeyFrame(
+                peak,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms / 2.0)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }
+            )
+        );
+        animation.KeyFrames.Add(
+            new EasingDoubleKeyFrame(
+                1,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms)),
+                new CubicEase { EasingMode = EasingMode.EaseIn }
+            )
+        );
+        return animation;
+    }
+
+    /// <summary>A quick pop of the icon inside <paramref name="owner"/> (1, 1.25, 1 in about 180 ms), once its visuals exist.</summary>
+    public static void Pop(FrameworkElement owner)
+    {
+        if (!Enabled)
+            return;
+        Pops++;
+        void Run()
+        {
+            if (!Enabled)
+                return;
+            var target = (FrameworkElement?)FirstIcon(owner) ?? owner;
+            target.RenderTransformOrigin = new(.5, .5);
+            var scale = Own<ScaleTransform>(target);
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, Beat(1.25, 180));
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, Beat(1.25, 180));
+        }
+        if (owner.IsLoaded)
+            Run();
+        else
+        {
+            RoutedEventHandler? once = null;
+            once = (_, _) =>
+            {
+                owner.Loaded -= once;
+                Run();
+            };
+            owner.Loaded += once;
+        }
+    }
+
+    static string? markedKey;
+    static long markedAt;
+
+    /// <summary>An action just changed what <paramref name="key"/> shows; the page is about to be drawn again.</summary>
+    public static void Mark(string key)
+    {
+        markedKey = key;
+        markedAt = Environment.TickCount64;
+    }
+
+    /// <summary>Pops <paramref name="element"/> if its title was marked a moment ago (the redrawn button that shows the result).</summary>
+    public static void PopIfMarked(FrameworkElement element, string key)
+    {
+        if (markedKey == key && Environment.TickCount64 - markedAt < 2000)
+            Pop(element);
+    }
+
+    /// <summary>One soft gold pulse behind an icon holder (the rail's icon).</summary>
+    public static void Pulse(Border host)
+    {
+        if (!Enabled)
+            return;
+        var light = Light(Color.FromRgb(0xE4, 0xC0, 0x84), 0x70);
+        light.Center = new Point(.5, .5);
+        light.GradientOrigin = new Point(.5, .5);
+        light.MappingMode = BrushMappingMode.RelativeToBoundingBox;
+        light.RadiusX = light.RadiusY = .6;
+        light.Opacity = 0;
+        var before = host.Background;
+        host.Background = light;
+        var glow = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(180))));
+        glow.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(620))));
+        glow.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(host.Background, light))
+                host.Background = before;
+        };
+        light.BeginAnimation(Brush.OpacityProperty, glow);
+        Pulses++;
+    }
+
+    // ---- Counting numbers ----
+
+    static readonly System.Text.RegularExpressions.Regex NumberToken = new(
+        @"[0-9٠-٩]+(?:[.,٫٬][0-9٠-٩]+)*"
+    );
+
+    static readonly Dictionary<string, (string Text, long At)> counted = [];
+
+    /// <summary>Forgets what was shown before, so the next showing counts up again (validation).</summary>
+    internal static void ForgetCounts() => counted.Clear();
+
+    static string Scaled(string token, double progress)
+    {
+        var arabic = token.Any(c => c is >= '٠' and <= '٩');
+        var latin = new string(token.Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠')) : c).ToArray());
+        var seps = latin.Where(c => c is '.' or ',' or '٫' or '٬').ToList();
+        var decimals = 0;
+        char? point = null,
+            group = null;
+        var digits = new string(latin.Where(char.IsDigit).ToArray());
+        if (seps.Count > 0)
+        {
+            var tail = latin.Length - latin.LastIndexOfAny(['.', ',', '٫', '٬']) - 1;
+            if (tail != 3)
+            {
+                decimals = tail;
+                point = seps[^1];
+                if (seps.Count > 1)
+                    group = seps[0];
+            }
+            else
+                group = seps[0];
+        }
+        var value = decimal.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) / (decimal)Math.Pow(10, decimals);
+        var now = Math.Round(value * (decimal)progress, decimals, MidpointRounding.ToEven);
+        var whole = decimal.Floor(now);
+        var text = ((long)whole).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (group is { } g)
+            for (var at = text.Length - 3; at > 0; at -= 3)
+                text = text.Insert(at, g.ToString());
+        if (decimals > 0)
+            text += point + ((long)((now - whole) * (decimal)Math.Pow(10, decimals))).ToString("D" + decimals);
+        return arabic ? new string(text.Select(c => char.IsDigit(c) ? (char)('٠' + (c - '0')) : c).ToArray()) : text;
+    }
+
+    internal static string CountFrame(string final, double progress) =>
+        NumberToken.Replace(final, m => Scaled(m.Value, progress));
+
+    /// <summary>
+    /// The digits in <paramref name="block"/> (already holding its final text) count up from 0 in about 500 ms, then the
+    /// final text is set exactly as it was. Nothing happens when the same text was shown before under this key, or when it
+    /// was drawn again within three seconds of the last count.
+    /// </summary>
+    public static void CountDigits(TextBlock block, string key)
+    {
+        var final = block.Text;
+        if (!Enabled)
+            return;
+        var now = Environment.TickCount64;
+        var seen = counted.TryGetValue(key, out var last);
+        counted[key] = (final, seen && last.Text == final ? last.At : now);
+        if (seen && (last.Text == final || now - last.At < 3000))
+            return;
+        if (!NumberToken.Matches(final).Any(m => m.Value.Any(c => c is not ('0' or '٠'))))
+            return;
+        block.Text = CountFrame(final, 0);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+        void Finish()
+        {
+            timer.Stop();
+            block.Unloaded -= Gone;
+            block.Text = final;
+        }
+        void Gone(object? sender, RoutedEventArgs e) => Finish();
+        timer.Tick += (_, _) =>
+        {
+            var t = Math.Min(1, watch.Elapsed.TotalMilliseconds / 500);
+            if (t >= 1)
+            {
+                Finish();
+                return;
+            }
+            block.Text = CountFrame(final, 1 - Math.Pow(1 - t, 3));
+        };
+        block.Unloaded += Gone;
+        timer.Start();
+    }
 }

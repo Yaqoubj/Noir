@@ -519,7 +519,7 @@ public partial class MainWindow
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(10, 34, 10, 12) };
         overlay.Children.Add(row);
-        void Small(string icon, string tip, Action act, bool primary = false)
+        Button Small(string icon, string tip, Action act, bool primary = false)
         {
             var b = ActionButton(icon, act, primary);
             b.ToolTip = tip;
@@ -527,6 +527,7 @@ public partial class MainWindow
             b.Padding = new(primary ? 13 : 12, 7, primary ? 13 : 12, 7);
             b.Margin = new(0, 0, 7, 0);
             row.Children.Add(b);
+            return b;
         }
         var local = existing.FirstOrDefault(CanPlay);
         if (local != null)
@@ -539,11 +540,13 @@ public partial class MainWindow
                 Small("[[download]]", T("Download", "تنزيل"), () => DiscoverQuick(title, true));
         }
         var listed = existing.Count > 0 && store.State.Watchlist.Contains(existing[0].GroupKey);
-        Small(
+        var listButton = Small(
             listed ? "[[check]]" : "[[plus]]",
             T(listed ? "In My List · click to remove" : "Add to My List"),
             () => ToggleDiscoveredWatchlist(title)
         );
+        if (listed)
+            Interactive.PopIfMarked(listButton, existing[0].GroupKey);
         return overlay;
     }
 
@@ -737,6 +740,8 @@ public partial class MainWindow
                 false
             );
             listBtn.ToolTip = T(listed ? "In My List · click to remove" : "Add to My List");
+            if (listed)
+                Interactive.PopIfMarked(listBtn, existing!.GroupKey);
             actions.Children.Add(listBtn);
             var info = acted
                 ? HeroButton("[[info]]   More info", () => _ = OpenDiscover(title), false)
@@ -894,6 +899,9 @@ public partial class MainWindow
         else
         {
             store.AddDiscovered(title, true);
+            if (TrackedGroup(title) is { Count: > 0 } added)
+                Interactive.Mark(added[0].GroupKey);
+            PulseNav(WatchlistNav);
             Render();
         }
     }

@@ -89,6 +89,8 @@ public partial class MainWindow
         var list = ActionButton(listed ? "[[check]]" : "[[plus]]", () => ToggleWatchlist(item));
         list.ToolTip = T("My List");
         list.Margin = new(6, 0, 0, 0);
+        if (listed)
+            Interactive.PopIfMarked(list, item.GroupKey);
         buttons.Children.Add(list);
         var more = MoreButton(item);
         more.Margin = new(6, 0, 0, 0);
@@ -753,6 +755,8 @@ public partial class MainWindow
         list.Click += (_, e) => e.Handled = true;
         list.Padding = new(9, 5, 9, 5);
         list.Margin = new(6, 0, 0, 0);
+        if (listed)
+            Interactive.PopIfMarked(list, item.GroupKey);
         actions.Children.Add(list);
         picture.Children.Add(overlay);
         var open = new Button

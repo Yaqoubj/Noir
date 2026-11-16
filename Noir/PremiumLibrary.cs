@@ -9,10 +9,13 @@ public partial class MainWindow
 {
     string collectionFilter = "My List";
 
-    FrameworkElement StatCard(string name, string value)
+    FrameworkElement StatCard(string name, string value, string? countKey = null)
     {
         var p = new StackPanel { Margin = new(18, 12, 18, 12) };
-        p.Children.Add(Text(value, 27, "#E4C084", FontWeights.SemiBold));
+        var figure = Text(value, 27, "#E4C084", FontWeights.SemiBold);
+        if (countKey != null)
+            Interactive.CountDigits(figure, countKey);
+        p.Children.Add(figure);
         p.Children.Add(Text(name, 12, "#AAA6A0"));
         return new Border
         {

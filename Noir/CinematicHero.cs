@@ -127,7 +127,12 @@ public partial class MainWindow
     }
 
     // U27/U28: the same gold primary button on every hero (Home and Discover used to differ).
-    Button HeroGold(string text, Action action) => BigButton(text, action, true);
+    Button HeroGold(string text, Action action)
+    {
+        var gold = BigButton(text, action, true);
+        Interactive.Magnet(gold);
+        return gold;
+    }
 
     // One tile of a title page's action row (gold when primary); the label is also its name in More when the row folds it away.
     Button DetailTile(string glyph, string label, Action action, string? tip = null, bool primary = false)
@@ -157,6 +162,8 @@ public partial class MainWindow
         };
         b.Click += (_, _) => action();
         System.Windows.Automation.AutomationProperties.SetName(b, plain);
+        if (primary)
+            Interactive.Magnet(b);
         return b;
     }
 
@@ -411,6 +418,8 @@ public partial class MainWindow
                 false
             );
             list.ToolTip = T(listed ? "In My List · click to remove" : "Add to My List");
+            if (listed)
+                Interactive.PopIfMarked(list, item.GroupKey);
             actions.Children.Add(list);
             if (!detail)
                 actions.Children.Add(HeroButton("[[info]]   More info", () => OpenDetails(group), false));
