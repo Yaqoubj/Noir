@@ -46,7 +46,7 @@ final class NoirIcons {
             View line=s.body.getChildAt(before+n/columns);if(!(line instanceof LinearLayout))continue;View tile=((LinearLayout)line).getChildAt(n%columns);if(!(tile instanceof LinearLayout))continue;
             NoirSheet.Tile t=actions.get(n);ImageView mark=icon(c,t.state!=null?(t.state.getAsBoolean()?"check":"plus"):t.icon,22,0xffe4c084);LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)mark.getLayoutParams();lp.gravity=Gravity.CENTER_HORIZONTAL;
             ((LinearLayout)tile).removeViewAt(0);((LinearLayout)tile).addView(mark,0,lp);
-            tile.setOnClickListener(v->{t.run.run();if(t.state!=null){mark.setImageDrawable(drawable(c,t.state.getAsBoolean()?"check":"plus",0xffe4c084));Motion.haptic(tile);}Motion.pop(tile);});
+            tile.setOnClickListener(v->{t.run.run();if(t.state!=null){boolean on=t.state.getAsBoolean();mark.setImageDrawable(drawable(c,on?"check":"plus",0xffe4c084));Motion.haptic(tile);if(on)NoirTouch.pop(mark);}Motion.pop(tile);});
         }
     }
     /** A pinned primary button with a drawn icon before its label (dark on the gold fill). */

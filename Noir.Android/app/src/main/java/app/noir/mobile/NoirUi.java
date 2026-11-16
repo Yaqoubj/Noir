@@ -91,7 +91,7 @@ final class NoirUi {
   JSONObject p=i.optJSONObject("progress");double d=p==null?i.optDouble("duration",0):p.optDouble("duration",i.optDouble("duration",0));
   if(n.kind.equals(RESUME)&&d>0&&d-MainActivity.position(i)>=60){TextView left=pill(Loc.minutesLeft((int)((d-MainActivity.position(i))/60)),MainActivity.WHITE,Color.argb(200,12,12,14));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);lp.setMargins(0,a.dp(10),a.dp(10),0);art.addView(left,lp);}
   if(n.kind.equals(RESUME)&&d>0){ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)(1000*MainActivity.position(i)/d));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(MainActivity.GOLD));art.addView(bar,new FrameLayout.LayoutParams(-1,a.dp(6),Gravity.BOTTOM));}
-  art.setContentDescription(action(n)+" · "+i.optString("title")+" "+MainActivity.episode(i));art.setOnClickListener(v->act(n));card.addView(art);
+  art.setContentDescription(action(n)+" · "+i.optString("title")+" "+MainActivity.episode(i));art.setOnClickListener(v->act(n));NoirTouch.attach(art);card.addView(art);
   TextView title=a.text(i.optString("title"),PhoneDensity.cardTitle(),MainActivity.WHITE);title.setTypeface(null,Typeface.BOLD);title.setSingleLine();title.setEllipsize(TextUtils.TruncateAt.END);title.setPadding(0,a.dp(9),0,a.dp(2));title.setOnClickListener(v->a.open(i));
   // Long-press still works; the ⋯ makes the same actions visible.
   if(i.optBoolean("placeholder"))card.addView(title);else{LinearLayout line=new LinearLayout(a);line.setGravity(Gravity.CENTER_VERTICAL);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));line.addView(more(i.optString("title")+" "+MainActivity.episode(i),()->a.options(i)));card.addView(line);}
@@ -111,17 +111,18 @@ final class NoirUi {
  // Full-width artwork with the title, details and the main action over a dark fade.
  void hero(LinearLayout host,JSONObject i,List<JSONObject> g,String eyebrow,String primary,Runnable act,boolean onDetail){
   FrameLayout hero=new FrameLayout(a);if(onDetail)hero.setTag("art-tint");hero.setClipToOutline(true);hero.setBackground(MainActivity.bg(MainActivity.PANEL,a.dp(20)));
-  ImageView backdrop=a.poster(i,false);hero.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));if(onDetail)PhonePreview.attach(hero,i);if(!onDetail)Motion.drift(backdrop);View shade=new View(a);shade.setBackground(fade(Color.argb(30,12,12,14),Color.argb(250,12,12,14)));hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+  ImageView backdrop=a.poster(i,false);int heroHeight=a.dp(PhoneDensity.hero(!onDetail)),extra=heroHeight/4;FrameLayout layer=null;
+  if(NoirTouch.enabled(a)){layer=new FrameLayout(a);layer.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,heroHeight+extra);lp.topMargin=-extra;hero.addView(layer,lp);}else hero.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));if(onDetail)PhonePreview.attach(hero,i);if(!onDetail)Motion.drift(backdrop);View shade=new View(a);shade.setBackground(fade(Color.argb(30,12,12,14),Color.argb(250,12,12,14)));hero.addView(shade,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout info=a.column();info.setPadding(a.dp(18),0,a.dp(18),a.dp(16));FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
   if(!eyebrow.isEmpty()){TextView e=a.text(eyebrow,11,MainActivity.GOLD);e.setTypeface(null,Typeface.BOLD);e.setLetterSpacing(.08f);info.addView(e);}
   TextView name=a.text(i.optString("title"),PhoneDensity.heroTitle(!onDetail),MainActivity.WHITE);name.setTypeface(null,Typeface.BOLD);name.setPadding(0,a.dp(4),0,a.dp(6));info.addView(name);
   String genres=i.optString("genres");if(!genres.isEmpty()){LinearLayout pills=new LinearLayout(a);int n=0;for(String gn:genres.split("·")){if(n++>=3)break;TextView pl=pill(gn.trim(),MainActivity.WHITE,Color.argb(60,255,255,255));pl.setTypeface(null,Typeface.NORMAL);LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-2,-2);pp.setMargins(0,0,a.dp(6),a.dp(8));pills.addView(pl,pp);}info.addView(pills);}
   info.addView(a.text(a.count(g),12,Color.rgb(205,200,192)));
-  LinearLayout actions=new LinearLayout(a);actions.setPadding(0,a.dp(12),0,0);actions.addView(chip(primary,act,true));
+  LinearLayout actions=new LinearLayout(a);actions.setPadding(0,a.dp(12),0,0);TextView main=chip(primary,act,true);actions.addView(main);
   if(!onDetail)actions.addView(chip(i.optBoolean("movie")?"Details":"Episodes",()->a.open(i),false));
   TextView list=chip(i.optBoolean("listed")?"✓ My List":"+ My List",()->{},false);list.setTag("my-list:"+i.optString("group"));list.setOnClickListener(v->{JSONObject fresh=a.data.item(i.optString("id"));boolean listed=fresh!=null&&fresh.optBoolean("listed");JSONObject op=a.data.operation(i.optString("id"),"list");DataStore.put(op,"value",!listed);a.data.queue(op);a.data.syncSoon();a.listBadges(i.optString("group"),!listed);Motion.pop(list);Motion.haptic(list);a.updateStatus();});actions.addView(list);
   HorizontalScrollView actionRow=row(actions);actionRow.setPadding(0,a.dp(12),0,0);info.addView(actionRow);hero.addView(info,ip);
-  LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,a.dp(PhoneDensity.hero(!onDetail)));hp.setMargins(0,a.dp(4),0,a.dp(4));host.addView(hero,hp);if(!onDetail){View recap=PhoneCatchUp.card(a,g,true);if(recap!=null){host.addView(recap);recap.postDelayed(()->{recap.animate().cancel();recap.setAlpha(1);recap.setTranslationY(0);},1000);}}
+  LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,a.dp(PhoneDensity.hero(!onDetail)));hp.setMargins(0,a.dp(4),0,a.dp(4));host.addView(hero,hp);if(layer!=null)NoirTouch.parallax(a.scroller,layer,extra,heroHeight);if(onDetail&&a.pageSwitched)NoirTouch.shine(main,a.dp(24));if(!onDetail){View recap=PhoneCatchUp.card(a,g,true);if(recap!=null){host.addView(recap);recap.postDelayed(()->{recap.animate().cancel();recap.setAlpha(1);recap.setTranslationY(0);},1000);}}
  }
 
  // ---- Calendar cards for announced episodes ----
@@ -135,7 +136,7 @@ final class NoirUi {
   FrameLayout.LayoutParams dp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);dp.setMargins(a.dp(10),a.dp(10),0,0);art.addView(date,dp);
   long days=java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(),when.toLocalDate());TextView in=pill(days<=0?"Tonight":days==1?"Tomorrow":days<7?"In "+days+" days":date(at),MainActivity.BLACK,MainActivity.GOLD);FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);ip.setMargins(0,a.dp(10),a.dp(10),0);art.addView(in,ip);
   LinearLayout caption=a.column();caption.setPadding(a.dp(12),0,a.dp(12),a.dp(10));TextView t=a.text(show.optString("title"),15,MainActivity.WHITE);t.setTypeface(null,Typeface.BOLD);t.setSingleLine();caption.addView(t);caption.addView(a.text(String.format(Locale.ROOT,"S%02d · E%02d · %02d:%02d",ep.optInt("season"),ep.optInt("episode"),when.getHour(),when.getMinute()),11,Color.rgb(217,212,204)));art.addView(caption,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-  art.setOnClickListener(v->a.open(show));card.addView(art);return card;
+  art.setOnClickListener(v->a.open(show));NoirTouch.attach(art);card.addView(art);return card;
  }
  void comingUp(LinearLayout host){
   JSONObject schedules=a.browsingSettings().optJSONObject("schedules");if(schedules==null)return;List<View> cards=new ArrayList<>();List<Object[]> found=new ArrayList<>();
@@ -159,7 +160,7 @@ final class NoirUi {
   LinearLayout caption=a.column();caption.setPadding(a.dp(12),0,a.dp(12),a.dp(10));TextView t=a.text(last.optString("title"),PhoneDensity.pick(15,16),MainActivity.WHITE);t.setTypeface(null,Typeface.BOLD);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);caption.addView(t);
   boolean spoilerFree=!a.browsingSettings().optBoolean("hideSpoilers",true)||DataStore.watched(last);
   TextView s=a.text(MainActivity.episode(last)+(spoilerFree&&!last.optString("episodeTitle").isEmpty()?" · "+last.optString("episodeTitle"):""),11,Color.rgb(217,212,204));s.setSingleLine();s.setEllipsize(TextUtils.TruncateAt.END);caption.addView(s);art.addView(caption,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
-  art.setOnClickListener(v->a.open(last));card.addView(art);
+  art.setOnClickListener(v->a.open(last));NoirTouch.attach(art);card.addView(art);
   LinearLayout actions=new LinearLayout(a);actions.setPadding(0,a.dp(10),0,0);
   if(!finished){if(a.playable(last))actions.addView(small("▶ Resume",()->a.play(last,false),true));}
   else{Next n=last.optBoolean("movie")?null:next(g);if(n!=null)actions.addView(small(n.kind.equals(MISSING)?"↓ Get "+compact(n.item):n.kind.equals(UPCOMING)?"Airs "+date(n.airsAt):"▶ "+compact(n.item),()->act(n),!n.kind.equals(UPCOMING)));else if(a.playable(last))actions.addView(small("↻ Again",()->a.play(last,true),false));}
@@ -175,7 +176,7 @@ final class NoirUi {
 
  double runtime(JSONObject i){JSONObject p=i.optJSONObject("progress");double d=p==null?0:p.optDouble("duration",0);if(d<60)d=i.optDouble("duration",0);return d>=60?d:i.optBoolean("movie")?6600:2580;}
  static String span(double seconds){long m=(long)(seconds/60),d=m/1440,h=(m%1440)/60,min=m%60;StringBuilder b=new StringBuilder();if(d>0)b.append(d).append(d==1?" day ":" days ");if(h>0)b.append(h).append(h==1?" hour ":" hours ");if(d==0&&min>0)b.append(min).append(" min");String r=b.toString().trim();return r.isEmpty()?"0 min":r;}
- View stat(String value,String label){LinearLayout c=a.column();c.setPadding(a.dp(16),a.dp(14),a.dp(16),a.dp(14));c.setBackground(MainActivity.bg(MainActivity.PANEL,a.dp(16)));TextView v=a.text(value,24,MainActivity.GOLD);v.setTypeface(null,Typeface.BOLD);c.addView(v);c.addView(a.text(label,11,MainActivity.MUTED));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.setMargins(0,0,a.dp(10),0);c.setLayoutParams(p);return c;}
+ View stat(String value,String label){LinearLayout c=a.column();c.setPadding(a.dp(16),a.dp(14),a.dp(16),a.dp(14));c.setBackground(MainActivity.bg(MainActivity.PANEL,a.dp(16)));TextView v=a.text(value,24,MainActivity.GOLD);v.setTypeface(null,Typeface.BOLD);NoirTouch.countText(v,"stat:"+label,v.getText().toString());c.addView(v);c.addView(a.text(label,11,MainActivity.MUTED));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.setMargins(0,0,a.dp(10),0);c.setLayoutParams(p);return c;}
  View meter(String label,double fraction,String value){LinearLayout row=new LinearLayout(a);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,a.dp(6),0,a.dp(6));TextView l=a.text(label,13,Color.rgb(199,194,188));row.addView(l,new LinearLayout.LayoutParams(a.dp(96),-2));
   ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)(1000*Math.max(0,Math.min(1,fraction))));bar.setProgressTintList(android.content.res.ColorStateList.valueOf(MainActivity.GOLD));bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(50,48,52)));row.addView(bar,new LinearLayout.LayoutParams(0,a.dp(8),1));
   TextView v=a.text(value,12,MainActivity.MUTED);v.setGravity(Gravity.END);row.addView(v,new LinearLayout.LayoutParams(a.dp(64),-2));return row;}
@@ -193,7 +194,7 @@ final class NoirUi {
   int longest=0,run=0;LocalDate prev=null;for(LocalDate d:days){run=prev!=null&&prev.plusDays(1).equals(d)?run+1:1;longest=Math.max(longest,run);prev=d;}
   int current=0;LocalDate c=days.contains(LocalDate.now())?LocalDate.now():LocalDate.now().minusDays(1);while(days.contains(c)){current++;c=c.minusDays(1);}
   LinearLayout headline=a.column();headline.setPadding(a.dp(20),a.dp(18),a.dp(20),a.dp(18));headline.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.rgb(42,36,28),Color.rgb(20,20,22)}){{setCornerRadius(a.dp(20));}});
-  TextView eb=a.text("TIME WATCHED",11,MainActivity.GOLD);eb.setTypeface(null,Typeface.BOLD);headline.addView(eb);TextView big=a.text(span(total),30,MainActivity.WHITE);big.setTypeface(null,Typeface.BOLD);big.setPadding(0,a.dp(4),0,a.dp(4));headline.addView(big);
+  TextView eb=a.text("TIME WATCHED",11,MainActivity.GOLD);eb.setTypeface(null,Typeface.BOLD);headline.addView(eb);TextView big=a.text(span(total),30,MainActivity.WHITE);big.setTypeface(null,Typeface.BOLD);big.setPadding(0,a.dp(4),0,a.dp(4));NoirTouch.countText(big,"stat:total",big.getText().toString());headline.addView(big);
   headline.addView(a.text(String.format(Locale.ROOT,"%.1f h this month · %d viewings",month/3600,views.size()),12,Color.rgb(199,194,188)));
   LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.setMargins(0,a.dp(12),0,a.dp(12));host.addView(headline,hp);
   LinearLayout cards=new LinearLayout(a);cards.addView(stat(""+episodes,"episodes"));cards.addView(stat(""+shows.size(),"shows"));cards.addView(stat(""+movies,"movies"));cards.addView(stat(""+(current>0?current:longest),current>0?"day streak":"best streak"));cards.addView(stat(phone*100/views.size()+"%","on this phone"));host.addView(row(cards));

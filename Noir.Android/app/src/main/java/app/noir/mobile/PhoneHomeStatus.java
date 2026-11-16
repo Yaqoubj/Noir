@@ -26,7 +26,7 @@ final class PhoneHomeStatus {
   t.setTag("home-status:"+key);t.setFocusable(true);t.addView(NoirIcons.icon(a,icon,20,MainActivity.GOLD));
   LinearLayout info=a.column();info.setPaddingRelative(a.dp(10),0,0,0);
   TextView name=a.text(label,11,MainActivity.MUTED);name.setLineSpacing(0,1);name.setSingleLine();info.addView(name);
-  TextView shown=a.text(value,PhoneDensity.pick(13,13.5f),call?MainActivity.GOLD:MainActivity.WHITE);shown.setTypeface(null,Typeface.BOLD);shown.setLineSpacing(0,1);shown.setSingleLine();shown.setEllipsize(android.text.TextUtils.TruncateAt.END);shown.setMaxWidth(a.dp(210));shown.setTag("home-status-value");info.addView(shown);
+  TextView shown=a.text(value,PhoneDensity.pick(13,13.5f),call?MainActivity.GOLD:MainActivity.WHITE);shown.setTypeface(null,Typeface.BOLD);shown.setLineSpacing(0,1);shown.setSingleLine();shown.setEllipsize(android.text.TextUtils.TruncateAt.END);shown.setMaxWidth(a.dp(210));shown.setTag("home-status-value");if(!key.equals("next")&&!key.equals("edit"))NoirTouch.countText(shown,"home:"+key,shown.getText().toString());info.addView(shown);
   t.addView(info);t.setContentDescription(Loc.t(label)+": "+Loc.t(value));t.setOnClickListener(v->open.run());Motion.card(t);
   LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.setMarginEnd(a.dp(8));t.setLayoutParams(p);return t;
  }
@@ -55,7 +55,7 @@ final class PhoneHomeStatus {
   LinearLayout down=tile(a,"downloads","downloads","Downloads",downloads(),false,()->a.startActivity(new Intent(a,DownloadHubActivity.class)));tiles.addView(down);
   // The download tile follows the queue while Home is on screen.
   TextView live=down.findViewWithTag("home-status-value");long revision=a.renderRevision;
-  Runnable[] tick={null};tick[0]=()->{if(a.isDestroyed()||revision!=a.renderRevision||!(a.active||a.firstResume))return;String now=downloads();if(!now.contentEquals(live.getText())){live.setText(now);down.setContentDescription(Loc.t("Downloads")+": "+now);}a.handler.postDelayed(tick[0],2000);};
+  Runnable[] tick={null};tick[0]=()->{if(a.isDestroyed()||revision!=a.renderRevision||!(a.active||a.firstResume))return;String now=downloads();NoirTouch.settle(live);if(!now.contentEquals(live.getText())){live.setText(now);down.setContentDescription(Loc.t("Downloads")+": "+now);}a.handler.postDelayed(tick[0],2000);};
   a.handler.postDelayed(tick[0],2000);
   JSONObject[] next=soonest(a);
   if(next!=null){JSONObject show=next[0];long at=DataStore.date(next[1].optString("airsAt"));tiles.addView(tile(a,"next","calendar","Next episode",show.optString("title")+" · "+when(at),false,()->a.open(show)));}
