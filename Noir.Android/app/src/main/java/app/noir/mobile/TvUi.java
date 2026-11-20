@@ -49,12 +49,19 @@ public final class TvUi {
         void dispose(){done=true;cancelImage(this);ImageView v=view.get();if(v!=null)v.removeOnAttachStateChangeListener(this);if(watch!=null)watch.remove(this);}
         void apply(Bitmap bitmap,boolean fade){if(!visible())return;ImageView v=view.get();done=true;v.removeOnAttachStateChangeListener(this);if(bitmap!=null){v.animate().cancel();v.setAlpha(fade?0f:1f);v.setImageBitmap(bitmap);if(fade)v.animate().alpha(1f).setDuration(150).start();}}
     }
-    static final class ImageWatch implements ViewTreeObserver.OnPreDrawListener {
+    /** Scans the pending artwork targets for ones that came into view. The scan walks every pending target's parent chain, so it runs from `gate`, at most once per SCAN_MS, instead of on every frame of a focus or scroll animation. */
+    static final class ImageWatch {
+        static final long SCAN_MS=100;
         final WeakReference<View> root;final List<WeakReference<ImageTarget>> targets=new ArrayList<>();
-        ImageWatch(View view){root=new WeakReference<>(view);view.getViewTreeObserver().addOnPreDrawListener(this);}
+        final ViewTreeObserver.OnPreDrawListener gate=new ViewTreeObserver.OnPreDrawListener(){long last=-SCAN_MS;boolean pending;
+            public boolean onPreDraw(){long now=SystemClock.uptimeMillis();if(now-last>=SCAN_MS){last=now;ImageWatch.this.scan(true);return true;}
+                ImageWatch.this.scan(false);View v=root.get();if(v!=null&&!pending){pending=true;v.postDelayed(()->{pending=false;View r=root.get();if(r!=null&&r.isAttachedToWindow())r.invalidate();},SCAN_MS-(now-last)+1);}return true;}};
+        ImageWatch(View view){root=new WeakReference<>(view);view.getViewTreeObserver().addOnPreDrawListener(gate);}
         void remove(ImageTarget target){for(int i=targets.size()-1;i>=0;i--)if(targets.get(i).get()==null||targets.get(i).get()==target)targets.remove(i);target.watch=null;closeIfEmpty();}
-        void closeIfEmpty(){if(!targets.isEmpty())return;View v=root.get();if(v!=null){if(v.getViewTreeObserver().isAlive())v.getViewTreeObserver().removeOnPreDrawListener(this);if(IMAGE_WATCHES.get(v)==this)IMAGE_WATCHES.remove(v);}}
-        public boolean onPreDraw(){for(int i=targets.size()-1;i>=0;i--){ImageTarget t=targets.get(i).get();if(t!=null){if(!t.valid()){cancelImage(t);ImageView v=t.view.get();if(v!=null)v.removeOnAttachStateChangeListener(t);}else if(t.visible())requestImage(t);else cancelImage(t);}if(t==null||!t.valid()){targets.remove(i);if(t!=null)t.watch=null;}}closeIfEmpty();return true;}
+        void closeIfEmpty(){if(!targets.isEmpty())return;View v=root.get();if(v!=null){if(v.getViewTreeObserver().isAlive())v.getViewTreeObserver().removeOnPreDrawListener(gate);if(IMAGE_WATCHES.get(v)==this)IMAGE_WATCHES.remove(v);}}
+        public boolean onPreDraw(){return scan(true);}
+        /** `full` false only drops targets that became invalid (reused view, finished screen): cheap field checks, no view-tree walk. */
+        boolean scan(boolean full){for(int i=targets.size()-1;i>=0;i--){ImageTarget t=targets.get(i).get();if(t!=null){if(!t.valid()){cancelImage(t);ImageView v=t.view.get();if(v!=null)v.removeOnAttachStateChangeListener(t);}else if(!full)continue;else if(t.visible())requestImage(t);else cancelImage(t);}if(t==null||!t.valid()){targets.remove(i);if(t!=null)t.watch=null;}}closeIfEmpty();return true;}
     }
     static void requestImage(ImageTarget target){
         if(target.job!=null)return;Bitmap hit=CACHE.get(target.key);if(hit!=null){target.apply(hit,false);return;}ImageJob job=IMAGE_JOBS.get(target.key);

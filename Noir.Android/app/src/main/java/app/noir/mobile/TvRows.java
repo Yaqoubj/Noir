@@ -26,6 +26,15 @@ final class TvRows {
         groups.addAll(index.values());groups.sort(Comparator.comparing(g->g.get(0).optString("title"),String.CASE_INSENSITIVE_ORDER));
         for(List<JSONObject> g:groups)g.sort(Comparator.comparingInt((JSONObject i)->i.optInt("season")==0?999:i.optInt("season")).thenComparingInt(i->i.optInt("episode")));
         build(credits);
+        signature=signature();
+    }
+    /** Everything Home draws or acts on, as text: two projections with the same signature render the same page, so Home need not be rebuilt. Built on the worker thread. */
+    final String signature;
+    private String signature(){
+        StringBuilder b=new StringBuilder(8192);b.append(pc).append(stream).append(settings.optBoolean("hideSpoilers",true)).append(groups.size());Set<JSONObject> seen=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(Row r:rows){b.append('\n').append(r.id).append('|').append(r.title).append('|').append(r.wide).append(r.actions);for(Tile t:r.allTiles){b.append('\n').append(t.key).append('|').append(t.sub);if(seen.add(t.item))b.append('|').append(t.item);}}
+        for(Tile t:listed){b.append("\nL").append(t.key);if(seen.add(t.item))b.append('|').append(t.item);}for(Tile t:ready){b.append("\nR").append(t.key).append('|').append(t.sub);if(seen.add(t.item))b.append('|').append(t.item);}
+        return b.toString();
     }
     boolean playable(JSONObject i){return offline.contains(i.optString("id"))||pc&&i.optBoolean("available");}
     boolean smartPlayable(JSONObject i){return playable(i)||stream&&SmartLists.streamReady(data.profileId,i.optString("id"),now);}
