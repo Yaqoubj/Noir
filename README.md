@@ -87,6 +87,13 @@ icons. You can also save a title without downloading it or marking it watched.
   for tonight.
 - Arrange Home's rows around the way you browse.
 
+The interface answers you. On PC, posters lean toward the pointer, the picture behind
+the hero shifts with it, and gold buttons pull toward it. Drag a poster onto **My List**
+or **Downloads** in the side rail, or drag Home's rows into the order you like. On the
+phone, cards and buttons respond to your touch with a light haptic tick, tabs slide and
+numbers count up. One switch, **Interactive effects**, turns the effects off on either
+device; dragging keeps working.
+
 ## Your whole viewing life
 
 From a film at the cinema to a series on another service, Noir can be your watch
