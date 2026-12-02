@@ -182,6 +182,7 @@ public partial class MainWindow
             Motion.Opacity(frame, .72, 140, 0, 0);
         return new Popup
         {
+            FlowDirection = FlowDirection,
             Child = frame,
             AllowsTransparency = true,
             Placement = PlacementMode.Absolute,

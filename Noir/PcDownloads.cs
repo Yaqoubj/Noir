@@ -65,11 +65,10 @@ public sealed partial class PcDownloads : IDisposable
         jobsPath = Path.Combine(store.DataDirectory, "pc-downloads.json");
         parts = Path.Combine(store.DataDirectory, "download-parts");
         Directory.CreateDirectory(parts);
-        if (File.Exists(credentialsPath))
-            credentials = JsonSerializer.Deserialize<DownloadCredentials>(
-                ProtectedData.Unprotect(File.ReadAllBytes(credentialsPath), null, DataProtectionScope.CurrentUser)
-            ) ?? new();
-        else
+        // Keys and connections are shared by every profile on this PC (SharedKeys); the rest is this profile's own.
+        var hadSettings = File.Exists(credentialsPath);
+        credentials = SharedKeys.Load(store.DataDirectory, credentialsPath);
+        if (!hadSettings)
             SaveCredentials();
         if (File.Exists(jobsPath))
             jobs = JsonSerializer.Deserialize<List<PcDownloadJob>>(File.ReadAllText(jobsPath), Json) ?? [];
@@ -145,15 +144,17 @@ public sealed partial class PcDownloads : IDisposable
         Changed?.Invoke();
     }
 
-    void SaveCredentials() =>
+    void SaveCredentials() => Persist(credentials);
+
+    // This profile's file keeps everything; the keys and connections also go to the file every profile reads.
+    void Persist(DownloadCredentials value)
+    {
         Atomic(
             credentialsPath,
-            ProtectedData.Protect(
-                JsonSerializer.SerializeToUtf8Bytes(credentials),
-                null,
-                DataProtectionScope.CurrentUser
-            )
+            ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(value), null, DataProtectionScope.CurrentUser)
         );
+        SharedKeys.Save(store.DataDirectory, value);
+    }
 
     public void UseDownloadProfile(string manifest)
     {
@@ -163,14 +164,7 @@ public sealed partial class PcDownloads : IDisposable
             if (credentials.OriginalManifest.Length == 0)
                 credentials.OriginalManifest = credentials.Manifest;
             credentials.Manifest = manifest;
-            Atomic(
-                credentialsPath,
-                ProtectedData.Protect(
-                    JsonSerializer.SerializeToUtf8Bytes(credentials),
-                    null,
-                    DataProtectionScope.CurrentUser
-                )
-            );
+            Persist(credentials);
         }
     }
 
@@ -182,14 +176,7 @@ public sealed partial class PcDownloads : IDisposable
             credentials.BrowseLanguage = language;
             credentials.BrowseReadyOnly = readyOnly;
             credentials.BrowseSizeLimit = sizeLimit;
-            Atomic(
-                credentialsPath,
-                ProtectedData.Protect(
-                    JsonSerializer.SerializeToUtf8Bytes(credentials),
-                    null,
-                    DataProtectionScope.CurrentUser
-                )
-            );
+            Persist(credentials);
         }
     }
 
@@ -262,10 +249,7 @@ public sealed partial class PcDownloads : IDisposable
             c.AutoSwitch = autoSwitch.Value;
         if (maxActiveTorrents != null)
             c.MaxActiveTorrents = Math.Clamp(maxActiveTorrents.Value, 1, 20);
-        Atomic(
-            credentialsPath,
-            ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(c), null, DataProtectionScope.CurrentUser)
-        );
+        Persist(c);
         lock (gate)
             credentials = c;
         Changed?.Invoke();
@@ -1336,7 +1320,7 @@ public sealed partial class PcDownloads : IDisposable
         progressSaved = DateTime.UtcNow;
     }
 
-    static void Atomic(string path, byte[] bytes)
+    internal static void Atomic(string path, byte[] bytes)
     {
         var temp = path + ".tmp";
         using (var f = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))

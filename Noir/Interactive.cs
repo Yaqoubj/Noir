@@ -798,7 +798,7 @@ static class Interactive
     // ---- Counting numbers ----
 
     static readonly System.Text.RegularExpressions.Regex NumberToken = new(
-        @"[0-9٠-٩]+(?:[.,٫٬][0-9٠-٩]+)*"
+        @"[0-9\u0660-\u0669]+(?:[.,\u066B\u066C][0-9\u0660-\u0669]+)*"
     );
 
     const double CountMs = 900;
@@ -810,16 +810,16 @@ static class Interactive
 
     static string Scaled(string token, double progress)
     {
-        var arabic = token.Any(c => c is >= '٠' and <= '٩');
-        var latin = new string(token.Select(c => c is >= '٠' and <= '٩' ? (char)('0' + (c - '٠')) : c).ToArray());
-        var seps = latin.Where(c => c is '.' or ',' or '٫' or '٬').ToList();
+        var arabic = token.Any(c => c is >= '\u0660' and <= '\u0669');
+        var latin = new string(token.Select(c => c is >= '\u0660' and <= '\u0669' ? (char)('0' + (c - '\u0660')) : c).ToArray());
+        var seps = latin.Where(c => c is '.' or ',' or '\u066B' or '\u066C').ToList();
         var decimals = 0;
         char? point = null,
             group = null;
         var digits = new string(latin.Where(char.IsDigit).ToArray());
         if (seps.Count > 0)
         {
-            var tail = latin.Length - latin.LastIndexOfAny(['.', ',', '٫', '٬']) - 1;
+            var tail = latin.Length - latin.LastIndexOfAny(['.', ',', '\u066B', '\u066C']) - 1;
             if (tail != 3)
             {
                 decimals = tail;
@@ -839,7 +839,7 @@ static class Interactive
                 text = text.Insert(at, g.ToString());
         if (decimals > 0)
             text += point + ((long)((now - whole) * (decimal)Math.Pow(10, decimals))).ToString("D" + decimals);
-        return arabic ? new string(text.Select(c => char.IsDigit(c) ? (char)('٠' + (c - '0')) : c).ToArray()) : text;
+        return arabic ? new string(text.Select(c => char.IsDigit(c) ? (char)('\u0660' + (c - '0')) : c).ToArray()) : text;
     }
 
     internal static string CountFrame(string final, double progress) =>
@@ -860,7 +860,7 @@ static class Interactive
         counted[key] = (final, seen && last.Text == final ? last.At : now);
         if (seen && (last.Text == final || now - last.At < 3000))
             return;
-        if (!NumberToken.Matches(final).Any(m => m.Value.Any(c => c is not ('0' or '٠'))))
+        if (!NumberToken.Matches(final).Any(m => m.Value.Any(c => c is not ('0' or '\u0660'))))
             return;
         block.Text = CountFrame(final, 0);
         var watch = System.Diagnostics.Stopwatch.StartNew();

@@ -238,6 +238,20 @@ public partial class MainWindow
                 box.Click += (_, _) => Flash(field.Tick, saveMain(box));
         }
         var manifestField = FieldRow(manifest);
+        // Said only where it matters: with more than one profile on this PC.
+        var otherProfiles = Path.Combine(SharedKeys.Root(store.DataDirectory), "profiles");
+        if (Directory.Exists(otherProfiles) && Directory.GetDirectories(otherProfiles).Length > 0)
+        {
+            var sharedNote = Body(
+                T(
+                    "Keys and connections here are used by every profile on this PC. Folders, quality and limits are this profile's own.",
+                    "المفاتيح والاتصالات هنا تُستخدم في كل الملفات الشخصية على هذا الحاسوب. المجلدات والجودة والحدود خاصة بهذا الملف الشخصي."
+                ),
+                12
+            );
+            sharedNote.Tag = "SharedKeysNote";
+            ContentPanel.Children.Add(sharedNote);
+        }
         ContentPanel.Children.Add(Body("AIOStreams installation URL (manifest.json)", 12));
         ContentPanel.Children.Add(manifestField.Row);
         Wire(manifest, () => manifest.Password, manifestField);

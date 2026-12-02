@@ -381,6 +381,77 @@ static class DownloadChecks
                 && workerStore.Archive.Count(i => i.Available) == 2,
             "Queue worker rematches owned TorBox file IDs and completes a season into the library"
         );
+        // Keys and connections are for the PC, not for one profile; preferences stay per profile.
+        {
+            var sharedRoot = Path.Combine(dir, "shared-keys-root");
+            var secondFolder = Path.Combine(sharedRoot, "profiles", "abc123");
+            Directory.CreateDirectory(secondFolder);
+            var firstStore = new LibraryStore(sharedRoot);
+            var secondStore = new LibraryStore(secondFolder);
+            firstStore.State.Roots = [new() { Path = media, Movies = false }];
+            secondStore.State.Roots = [new() { Path = media, Movies = false }];
+            using (var pcFirst = new PcDownloads(firstStore, new FakeProvider(), start: false))
+                pcFirst.Configure(
+                    "https://example.invalid/shared/manifest.json",
+                    "shared-key-not-real",
+                    media,
+                    "",
+                    resolution: "720p",
+                    subtitleLanguages: []
+                );
+            using (var pcSecond = new PcDownloads(secondStore, new FakeProvider(), start: false))
+            {
+                var sharedConfig = pcSecond.Config;
+                check(
+                    sharedConfig.Key == "shared-key-not-real"
+                        && sharedConfig.Manifest.Contains("/shared/")
+                        && sharedConfig.PreferredResolution == "1080p"
+                        && sharedConfig.ShowsRoot.Length == 0,
+                    "A second profile uses the PC's keys without entering them and keeps its own preferences"
+                );
+                pcSecond.Configure(sharedConfig.Manifest, "changed-in-second", media, "", subtitleLanguages: []);
+            }
+            using (var pcAgain = new PcDownloads(firstStore, new FakeProvider(), start: false))
+                check(
+                    pcAgain.Config.Key == "changed-in-second" && pcAgain.Config.PreferredResolution == "720p",
+                    "A key changed in one profile is the key in every profile"
+                );
+            check(
+                !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(SharedKeys.PathIn(secondFolder))).Contains("changed-in-second"),
+                "The shared keys file is encrypted"
+            );
+            // Upgrade: before keys were shared they may have been entered only inside another profile.
+            File.Delete(SharedKeys.PathIn(sharedRoot));
+            File.Delete(Path.Combine(sharedRoot, "downloads-settings.dpapi"));
+            using (var pcUpgraded = new PcDownloads(firstStore, new FakeProvider(), start: false))
+                check(
+                    pcUpgraded.Config.Key == "changed-in-second",
+                    "Keys entered in another profile before the change are picked up by the others"
+                );
+            // A settings file from an older version has only some of the fields.
+            var oldRoot = Path.Combine(dir, "shared-keys-old");
+            Directory.CreateDirectory(oldRoot);
+            File.WriteAllBytes(
+                Path.Combine(oldRoot, "downloads-settings.dpapi"),
+                System.Security.Cryptography.ProtectedData.Protect(
+                    System.Text.Encoding.UTF8.GetBytes(
+                        "{\"Manifest\":\"https://example.invalid/old/manifest.json\",\"Key\":\"old-key\"}"
+                    ),
+                    null,
+                    System.Security.Cryptography.DataProtectionScope.CurrentUser
+                )
+            );
+            using (var pcOld = new PcDownloads(new LibraryStore(oldRoot), new FakeProvider(), start: false))
+            {
+                var old = pcOld.Config;
+                check(
+                    old.Key == "old-key" && old.SubtitleSource.Length == 0 && old.SubtitleSiteKeys.Count == 0 && old.Servers.Count == 0,
+                    "A settings file from an older version loads with its keys and no missing values"
+                );
+            }
+            using (var pcOldAgain = new PcDownloads(new LibraryStore(oldRoot), new FakeProvider(), start: false))
+                check(pcOldAgain.Config.Key == "old-key", "…and loads the same the second time, from the shared file");
+        }
         await SmartDownloadChecks.Run(dir, check);
         await SourceDownloadChecks.Run(dir, check);
         var savedJobs = worker.Jobs();

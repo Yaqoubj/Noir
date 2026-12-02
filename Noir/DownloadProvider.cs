@@ -52,6 +52,149 @@ public sealed class DownloadCredentials
     public string OriginalManifest { get; set; } = "";
 }
 
+/// <summary>
+/// Keys and connections belong to this PC, not to one profile: the download service and its keys, the AIOStreams link,
+/// media servers, and the subtitle source with its sign-in are stored once (shared-keys.dpapi beside the default
+/// profile) and every profile uses them. Preferences (folders, quality, limits, languages) stay per profile.
+/// Each profile's own file still holds a full copy, so a lost or damaged shared file is rebuilt from the profiles.
+/// </summary>
+public static class SharedKeys
+{
+    public static readonly string[] Fields =
+    [
+        nameof(DownloadCredentials.Service),
+        nameof(DownloadCredentials.TorBoxKey),
+        nameof(DownloadCredentials.RealDebridKey),
+        nameof(DownloadCredentials.Servers),
+        nameof(DownloadCredentials.Manifest),
+        nameof(DownloadCredentials.Key),
+        nameof(DownloadCredentials.OriginalManifest),
+        nameof(DownloadCredentials.SubtitleAddonUrl),
+        nameof(DownloadCredentials.SubtitleSource),
+        nameof(DownloadCredentials.SubtitleApiKey),
+        nameof(DownloadCredentials.SubtitleUsername),
+        nameof(DownloadCredentials.SubtitlePassword),
+        nameof(DownloadCredentials.SubtitleAddonAuth),
+        nameof(DownloadCredentials.SubtitleSiteKeys),
+    ];
+    const string ProfileFile = "downloads-settings.dpapi";
+    static readonly object Gate = new();
+
+    /// <summary>The folder of the default profile: a profile's own folder is root\profiles\id.</summary>
+    public static string Root(string dataDirectory)
+    {
+        var full = Path.GetFullPath(dataDirectory).TrimEnd(Path.DirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(full);
+        return parent != null && Path.GetFileName(parent) == "profiles" ? Path.GetDirectoryName(parent)! : full;
+    }
+
+    public static string PathIn(string dataDirectory) => Path.Combine(Root(dataDirectory), "shared-keys.dpapi");
+
+    /// <summary>
+    /// A profile's settings with the PC's shared keys laid over them. The first time, the shared keys are gathered from
+    /// the profiles that already exist. A missing profile file gives the defaults; an unreadable one throws, as before.
+    /// </summary>
+    public static DownloadCredentials Load(string dataDirectory, string profileFile)
+    {
+        lock (Gate)
+        {
+            var own = File.Exists(profileFile)
+                ? System.Text.Json.Nodes.JsonNode.Parse(Unprotect(profileFile))!.AsObject()
+                : JsonSerializer.SerializeToNode(new DownloadCredentials())!.AsObject();
+            var shared = ReadOrNull(PathIn(dataDirectory));
+            if (shared == null)
+            {
+                shared = Gather(dataDirectory, own);
+                Write(dataDirectory, shared);
+            }
+            // A file written by an older version lacks the newer fields: a missing one keeps the profile's own value.
+            foreach (var field in Fields)
+                if (shared.TryGetPropertyValue(field, out var value) && value != null)
+                    own[field] = value.DeepClone();
+            return own.Deserialize<DownloadCredentials>() ?? new();
+        }
+    }
+
+    public static void Save(string dataDirectory, DownloadCredentials credentials)
+    {
+        lock (Gate)
+        {
+            var all = JsonSerializer.SerializeToNode(credentials)!.AsObject();
+            var shared = new System.Text.Json.Nodes.JsonObject();
+            foreach (var field in Fields)
+                if (all[field] is { } value)
+                    shared[field] = value.DeepClone();
+            Write(dataDirectory, shared);
+        }
+    }
+
+    // First run: the default profile speaks first, then the profile being opened, then the others; a field is taken
+    // from the first one that has a value for it. The service choice counts only from a profile that has a key for it.
+    static System.Text.Json.Nodes.JsonObject Gather(string dataDirectory, System.Text.Json.Nodes.JsonObject own)
+    {
+        var root = Root(dataDirectory);
+        var sources = new List<System.Text.Json.Nodes.JsonObject>();
+        if (ReadOrNull(Path.Combine(root, ProfileFile)) is { } first)
+            sources.Add(first);
+        sources.Add(own);
+        var profiles = Path.Combine(root, "profiles");
+        if (Directory.Exists(profiles))
+            foreach (var folder in Directory.GetDirectories(profiles).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                if (ReadOrNull(Path.Combine(folder, ProfileFile)) is { } other)
+                    sources.Add(other);
+        var shared = new System.Text.Json.Nodes.JsonObject();
+        foreach (var field in Fields)
+        {
+            var from = sources.FirstOrDefault(s =>
+                HasValue(s[field])
+                && (
+                    field != nameof(DownloadCredentials.Service)
+                    || HasValue(s[nameof(DownloadCredentials.TorBoxKey)])
+                    || HasValue(s[nameof(DownloadCredentials.RealDebridKey)])
+                    || HasValue(s[nameof(DownloadCredentials.Manifest)])
+                )
+            );
+            if ((from ?? own)[field] is { } value)
+                shared[field] = value.DeepClone();
+        }
+        return shared;
+    }
+
+    static bool HasValue(System.Text.Json.Nodes.JsonNode? node) =>
+        node switch
+        {
+            null => false,
+            System.Text.Json.Nodes.JsonArray a => a.Count > 0,
+            System.Text.Json.Nodes.JsonObject o => o.Count > 0,
+            System.Text.Json.Nodes.JsonValue v => !(v.TryGetValue<string>(out var text) && text.Length == 0),
+            _ => true,
+        };
+
+    static byte[] Unprotect(string path) =>
+        ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser);
+
+    static System.Text.Json.Nodes.JsonObject? ReadOrNull(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(Unprotect(path)) as System.Text.Json.Nodes.JsonObject : null;
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    static void Write(string dataDirectory, System.Text.Json.Nodes.JsonObject shared)
+    {
+        Directory.CreateDirectory(Root(dataDirectory));
+        PcDownloads.Atomic(
+            PathIn(dataDirectory),
+            ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(shared), null, DataProtectionScope.CurrentUser)
+        );
+    }
+}
+
 public sealed record IndexedRelease(
     DownloadChoice Choice,
     string Hash,

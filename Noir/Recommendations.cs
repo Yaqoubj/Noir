@@ -137,12 +137,17 @@ public sealed class TmdbClient : IDisposable
 
 public partial class MainWindow
 {
-    string TmdbKeyPath => Path.Combine(store.DataDirectory, "tmdb.dpapi");
+    // The TMDB key is for this PC, like the download keys: one file beside the default profile, used by every profile.
+    string TmdbKeyPath => Path.Combine(SharedKeys.Root(store.DataDirectory), "tmdb.dpapi");
 
     string TmdbKey()
     {
         try
         {
+            // A key that was saved inside another profile before keys were shared moves to the shared place once.
+            var own = Path.Combine(store.DataDirectory, "tmdb.dpapi");
+            if (!File.Exists(TmdbKeyPath) && File.Exists(own))
+                File.Copy(own, TmdbKeyPath);
             return File.Exists(TmdbKeyPath)
                 ? Encoding.UTF8.GetString(
                     ProtectedData.Unprotect(File.ReadAllBytes(TmdbKeyPath), null, DataProtectionScope.CurrentUser)
