@@ -15,6 +15,12 @@ import java.util.concurrent.*;
 /** Deterministic fixtures: no paired PC, internet service, or real account is used. */
 public final class PhoneDownloadTest {
     JSONObject json(String value)throws Exception{return new JSONObject(value);}
+    // Noir's own stream format carries no "ready" marker: a link in it is ready, as on the PC, unless it says it is still being fetched.
+    @Test public void noirFormatLinksAreReady()throws Exception{
+        JSONObject item=json("{imdb:'tt123',movie:true}"),settings=json("{preferredResolution:'1080p',language:'English'}");
+        JSONObject response=json("{streams:[{name:'1080p',url:'https://cdn.invalid/a',description:'[NOIR_HASH:abc] [NOIR_SOURCE:Comet] [NOIR_AUDIO:English]'},{name:'⏳ 1080p',url:'https://cdn.invalid/b',description:'[NOIR_HASH:def] [NOIR_AUDIO:English]'},{name:'1080p',url:'https://cdn.invalid/c',description:'Another addon'}]}");
+        List<JSONObject> choices=PhoneDownloadProvider.parse(response,item,settings);assertEquals(3,choices.size());assertTrue(choices.get(0).optBoolean("cached"));assertFalse(choices.get(1).optBoolean("cached"));assertFalse(choices.get(2).optBoolean("cached"));
+    }
     @Test public void aioStreamsParsingAndChoice()throws Exception{
         JSONObject item=json("{imdb:'tt123',movie:false,season:2,episode:3}");JSONObject settings=json("{preferredResolution:'720p',language:'English',maxEpisodeBytes:2000,torBoxKey:'fixture-private'}");
         String hash="1234567890123456789012345678901234567890";
