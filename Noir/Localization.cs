@@ -274,6 +274,15 @@ static class Loc
         ["Background, shortcuts, about"] = "الخلفية، الاختصارات، حول",
         ["Language"] = "اللغة",
         ["Interactive effects"] = "التأثيرات التفاعلية",
+        ["Play the next episode after this one ends"] = "تشغيل الحلقة التالية بعد انتهاء هذه الحلقة",
+        ["A short countdown starts after the episode finishes. You can cancel it."] = "يبدأ عد تنازلي قصير بعد انتهاء الحلقة. يمكنك إلغاؤه.",
+        ["Incognito"] = "الوضع الخفي",
+        ["While it is on, what you watch on this PC isn't saved: no place to resume from, no history, no watched mark, and nothing is sent to your phone, TV or history services. Marking, rating and lists you do yourself still work. It covers every profile and stays on until you turn it off."] =
+            "ما دام مفعّلًا لا يُحفظ ما تشاهده على هذا الحاسوب: لا موضع للاستئناف، ولا سجل، ولا علامة مشاهدة، ولا يُرسل شيء إلى هاتفك أو تلفزيونك أو خدمات السجل. ما تفعله بنفسك من تعليم وتقييم وقوائم يبقى يعمل. يشمل كل الملفات ويبقى مفعّلًا حتى توقفه.",
+        ["Incognito is on. Nothing you watch on this PC is saved until you turn it off."] = "الوضع الخفي مفعّل. لن يُحفظ ما تشاهده على هذا الحاسوب حتى توقفه.",
+        ["Incognito is off. What you watch is saved again."] = "الوضع الخفي متوقف. يُحفظ ما تشاهده من جديد.",
+        ["Couldn't change Incognito. Check library storage."] = "تعذر تغيير الوضع الخفي. تحقق من تخزين المكتبة.",
+        ["Incognito is on: what you watch on this PC isn't saved. Click to open the setting."] = "الوضع الخفي مفعّل: لا يُحفظ ما تشاهده على هذا الحاسوب. انقر لفتح الإعداد.",
         ["Posters lean toward the pointer, and tiles glow under it. Off when Windows animations are off."] =
             "تميل الملصقات نحو المؤشر وتتوهج البلاطات تحته. تتوقف عند إيقاف رسوم Windows المتحركة.",
         ["Side rail"] = "الشريط الجانبي",

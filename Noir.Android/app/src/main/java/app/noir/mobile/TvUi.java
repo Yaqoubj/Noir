@@ -19,7 +19,7 @@ import java.util.concurrent.*;
 public final class TvUi {
     private TvUi(){}
     // Player labels for its TV-only branch (PlayerPrefs.t falls back to Loc).
-    static {Loc.AR.put("Audio & subtitles","الصوت والترجمة");Loc.AR.putIfAbsent("Movie","فيلم");Loc.AR.put("▲ Audio & subtitles  ·  ▼ Chapters  ·  With controls hidden, ◀ ▶ seek (hold for faster)","▲ الصوت والترجمة  ·  ▼ الفصول  ·  عند إخفاء عناصر التحكم، ◀ ▶ للتقديم والإرجاع (اضغط مطولًا للإسراع)");}
+    static {Loc.AR.put("Audio & subtitles","الصوت والترجمة");Loc.AR.putIfAbsent("Movie","فيلم");Loc.AR.put("◀ ▶ Seek, hold to go faster  ·  OK Play or pause  ·  ▼ More","◀ ▶ للتقديم والإرجاع، اضغط مطولًا للأسرع  ·  موافق للتشغيل أو الإيقاف المؤقت  ·  ▼ المزيد");}
     public static final int BLACK=Color.rgb(12,12,14),PANEL=Color.rgb(27,27,30),RAISED=Color.rgb(40,40,44),GOLD=Color.rgb(228,192,132),WHITE=Color.rgb(244,241,235),MUTED=Color.rgb(160,157,151);
     /** Tile sizes in dp. Posters are 2:3, landscape tiles 16:9. */
     public static final int POSTER_W=120,POSTER_H=180,WIDE_W=200,WIDE_H=112;

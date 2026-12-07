@@ -75,6 +75,7 @@ public partial class MainWindow
             {
                 case "Playback":
                     RenderPlaybackSettings();
+                    RenderIncognitoSetting();
                     RenderHistorySettings();
                     break;
                 case "Library & folders":
@@ -238,6 +239,57 @@ public partial class MainWindow
     int PendingSync() =>
         store.State.WatchSync.Values.Count(j => j.SyncedAt == null && CommunityQueue.Enabled(store.State, j.Provider))
         + (store.State.NuvioConnected ? store.State.NuvioDeletes.Count : 0);
+
+    // ---- Incognito ----
+    void RenderIncognitoSetting()
+    {
+        ContentPanel.Children.Add(
+            Heading(
+                "Incognito",
+                "While it is on, what you watch on this PC isn't saved: no place to resume from, no history, no watched mark, and nothing is sent to your phone, TV or history services. Marking, rating and lists you do yourself still work. It covers every profile and stays on until you turn it off."
+            )
+        );
+        var incognito = new CheckBox { Content = T("Incognito"), IsChecked = store.Incognito };
+        System.Windows.Automation.AutomationProperties.SetName(incognito, "Incognito");
+        incognito.Tag = "Incognito";
+        incognito.Click += (_, _) =>
+        {
+            SetIncognito(incognito.IsChecked == true);
+            incognito.IsChecked = store.Incognito;
+        };
+        ContentPanel.Children.Add(incognito);
+    }
+
+    void SetIncognito(bool on)
+    {
+        try
+        {
+            store.SetIncognito(on);
+            Status.Text = on ? "Incognito is on. Nothing you watch on this PC is saved until you turn it off." : "Incognito is off. What you watch is saved again.";
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            store.Log(e);
+            Status.Text = "Couldn't change Incognito. Check library storage.";
+        }
+        UpdateIncognitoChip();
+    }
+
+    // The top bar says so on every page while nothing is being saved; a click opens the switch.
+    void UpdateIncognitoChip()
+    {
+        if (IncognitoChip == null)
+            return;
+        IncognitoChip.Visibility = store.Incognito ? Visibility.Visible : Visibility.Collapsed;
+        IncognitoChip.Content = T("Incognito");
+        IncognitoChip.ToolTip = T("Incognito is on: what you watch on this PC isn't saved. Click to open the setting.");
+    }
+
+    void IncognitoChip_Click(object sender, RoutedEventArgs e)
+    {
+        settingsSection = "Playback";
+        Navigate("Settings");
+    }
 
     // ---- Profile, appearance, backup ----
     void RenderProfileSettings()

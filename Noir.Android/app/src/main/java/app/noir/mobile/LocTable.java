@@ -2,6 +2,28 @@ package app.noir.mobile;
 // Shared translations with phone experience additions. Keep phone additions when regenerating.
 final class LocTable {
  static void fill(java.util.Map<String,String> m){
+  m.put("Incognito","الوضع الخفي");
+  m.put("On · what you watch on this phone isn't saved","مفعّل · لا يُحفظ ما تشاهده على هذا الهاتف");
+  m.put("Off · what you watch is saved to your history","متوقف · يُحفظ ما تشاهده في سجلّك");
+  m.put("What you watch on this TV isn't saved","لا يُحفظ ما تشاهده على هذا التلفزيون");
+  m.put("Finished · not saved (Incognito)","انتهى · لم يُحفظ (الوضع الخفي)");
+  m.put("Incognito is on · nothing you watch is saved","الوضع الخفي مفعّل · لا يُحفظ ما تشاهده");
+  m.put("Incognito is on. Nothing you watch on this phone is saved until you turn it off.","الوضع الخفي مفعّل. لن يُحفظ ما تشاهده على هذا الهاتف حتى توقفه.");
+  m.put("Incognito is off. What you watch is saved again.","الوضع الخفي متوقف. يُحفظ ما تشاهده من جديد.");
+  m.put("Add profile","إضافة ملف");
+  m.put("Add a profile from your PC","أضف ملفًا من الكمبيوتر");
+  m.put("Looking for the profiles on your PC…","جارٍ البحث عن الملفات على الكمبيوتر…");
+  m.put("Every profile on your PC is already on this TV. Create a new one in Noir on your PC first.","كل ملفات الكمبيوتر موجودة على هذا التلفزيون. أنشئ ملفًا جديدًا في Noir على الكمبيوتر أولًا.");
+  m.put("Couldn't reach your PC. Keep Noir open on the PC and try again.","تعذر الوصول إلى الكمبيوتر. أبقِ Noir مفتوحًا على الكمبيوتر وحاول مجددًا.");
+  m.put("Pair this TV with your PC first.","اقترن بالكمبيوتر أولًا.");
+  m.put("Adding profile…","جارٍ إضافة الملف…");
+  m.put("Profile","الملف");
+  m.put("Remove %s from this TV?","إزالة %s من هذا التلفزيون؟");
+  m.put("Its history stays on your PC. Anything saved only on this TV for this profile is deleted.","يبقى سجله على الكمبيوتر. يُحذف ما حُفظ لهذا الملف على هذا التلفزيون فقط.");
+  m.put("Remove","إزالة");
+  m.put("Hold OK on a profile to remove it from this TV.","اضغط مطولًا على موافق فوق ملف لإزالته من هذا التلفزيون.");
+  m.put("Couldn't remove the profile. Try again.","تعذرت إزالة الملف. حاول مجددًا.");
+  m.put("Open another profile first, then remove this one.","افتح ملفًا آخر أولًا ثم أزل هذا الملف.");
   m.put("Picked for you","مختارات لك");
   m.put("More like your favourites","المزيد مثل مفضّلاتك");
   m.put("Popular in your top genre","الرائج في نوعك المفضّل");

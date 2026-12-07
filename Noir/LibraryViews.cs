@@ -1047,7 +1047,7 @@ public partial class MainWindow
         ContentPanel.Children.Add(Heading("Playback"));
         var next = new CheckBox
         {
-            Content = "Play the next episode after this one ends",
+            Content = T("Play the next episode after this one ends"),
             IsChecked = store.State.AutoNext,
         };
         next.Click += (_, _) =>

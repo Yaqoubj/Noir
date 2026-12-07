@@ -142,7 +142,8 @@ ratings and My List with the linked PC profile.
 - **On your phone:** play completed downloads offline, or stream files from your
   PC while it is reachable.
 - **On your TV:** browse and play with the remote, using your own AIOStreams link
-  or a paired PC.
+  or a paired PC. Move through a video on the seek bar (hold a direction to go
+  faster), and switch between the profiles of your PC from the side rail.
 - **For later:** choose shows to **Keep ready**, with automatic episode downloads
   within a storage budget you set on PC or phone.
 
@@ -155,6 +156,8 @@ completed downloads can play with the PC off.
 Your library, history, private ratings and notes are saved locally, with device
 sync directly over your home network and no Noir account or cloud account required.
 Separate profiles give each person their own library and viewing record.
+Turn on **Incognito** on the PC, phone or TV to watch without saving a resume
+point, history or a watched mark on that device.
 
 - Back up your history, lists, settings and artwork in a `.noirbackup` file on
   Windows, and restore it in Noir.

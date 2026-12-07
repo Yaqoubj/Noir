@@ -327,7 +327,8 @@ public partial class MainWindow
             ResetPlayerFeatures(item);
             creditsPromptDismissed = creditsExpanded = false;
             endAction = null;
-            store.State.HiddenContinue.Remove(item.GroupKey);
+            if (!store.Incognito)
+                store.State.HiddenContinue.Remove(item.GroupKey);
             var bookmark = store.GetProgress(item);
             lastPlaybackRevision = bookmark?.UpdatedAt ?? DateTimeOffset.MinValue;
             var resume = !restart && bookmark is { Completed: false, Position: > 0 } ? bookmark.Position : 0;
@@ -579,10 +580,12 @@ public partial class MainWindow
                     nextItem.EpisodeLabel + (nextItem.EpisodeTitle.Length > 0 ? " · " + nextItem.EpisodeTitle : "");
                 ShowUpNext(
                     nextItem,
-                    PL(
-                        $"{(current.IsMovie ? current.Title : current.EpisodeLabel)} marked watched",
-                        $"تم تسجيل مشاهدة {(current.IsMovie ? current.Title : current.EpisodeLabel)}"
-                    )
+                    store.Incognito
+                        ? IncognitoNote
+                        : PL(
+                            $"{(current.IsMovie ? current.Title : current.EpisodeLabel)} marked watched",
+                            $"تم تسجيل مشاهدة {(current.IsMovie ? current.Title : current.EpisodeLabel)}"
+                        )
                 ); /* U78: about the episode that ended */
                 NextPanel.Visibility = Visibility.Collapsed;
                 if (Prefs.SkipCredits == SkipMode.Auto && store.State.AutoNext)
@@ -617,6 +620,8 @@ public partial class MainWindow
         }
     }
 
+    static string IncognitoNote => PL("Incognito · not saved", "الوضع الخفي · لا يُحفظ");
+
     void SavePlayback()
     {
         if (current == null || player == null || ended || pendingTarget != null)
@@ -633,6 +638,12 @@ public partial class MainWindow
         }
         if (lastPosition < .1)
             return;
+        if (store.Incognito)
+        {
+            lastSave = DateTime.UtcNow;
+            SavedLabel.Text = IncognitoNote;
+            return;
+        }
         var guard = closing || player.State != VLCState.Playing;
         if (
             !store.Record(
@@ -711,9 +722,9 @@ public partial class MainWindow
         CreditsChip.Visibility = Visibility.Collapsed;
         creditsReached = true;
         store.Record(current, currentDuration, currentDuration, true, deferSave: true);
-        if (!current.IsMovie)
+        if (!current.IsMovie && !store.Incognito)
             keepReadyCandidate = current;
-        SavedLabel.Text = "Watched";
+        SavedLabel.Text = store.Incognito ? IncognitoNote : "Watched";
         SetPlayState("Replay");
         Elapsed.Text = LibraryStore.Time(currentDuration);
         UpdateTotalLabel(currentDuration);
@@ -992,7 +1003,9 @@ public partial class MainWindow
                 return;
         }
         OfferJustWatched(
-            justFinished != null && store.GetProgress(justFinished) is { Completed: true } ? justFinished : null,
+            justFinished != null && !store.Incognito && store.GetProgress(justFinished) is { Completed: true }
+                ? justFinished
+                : null,
             wasCountingDown
         );
     }

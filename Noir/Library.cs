@@ -421,11 +421,24 @@ public sealed partial class LibraryStore
     // S6: library.json is written compact (indentation was a third of its 72 MB); indented files still load.
     static readonly JsonSerializerOptions StateWriteOptions = new() { PropertyNameCaseInsensitive = true };
 
+    /// <summary>
+    /// While on, the player's records are refused here, at the one place they all pass through: no place, no viewing,
+    /// no watched mark, and so nothing for a phone, a TV or a history service to pick up. See <see cref="IncognitoMode"/>.
+    /// </summary>
+    public bool Incognito { get; private set; }
+
+    public void SetIncognito(bool on)
+    {
+        IncognitoMode.Save(DataDirectory, on);
+        Incognito = on;
+    }
+
     public LibraryStore(string? directory = null)
     {
         TraceStartup("Store preparation started");
         DataDirectory = directory ?? ProfileLocation.Prepare();
         Directory.CreateDirectory(DataDirectory);
+        Incognito = IncognitoMode.Load(DataDirectory);
         statePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(DataDirectory, "library.json"));
         writeGate = writeGates.GetOrAdd(statePath, _ => new object());
         WaitForWorkers(statePath);
@@ -904,6 +917,8 @@ public sealed partial class LibraryStore
 
     public void BeginViewing(VideoItem item, bool restart)
     {
+        if (Incognito)
+            return;
         lock (gate)
         {
             var entry = Remember(item);
@@ -958,7 +973,7 @@ public sealed partial class LibraryStore
         bool deferSave = false
     )
     {
-        if (!double.IsFinite(position) || position < 0 || !double.IsFinite(duration) || duration < 0)
+        if (Incognito || !double.IsFinite(position) || position < 0 || !double.IsFinite(duration) || duration < 0)
             return false;
         bool newlyCompleted;
         lock (gate)

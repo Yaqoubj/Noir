@@ -28,7 +28,7 @@ public final class TvActivity extends Activity {
     final ExecutorService catalogs=Executors.newFixedThreadPool(2),searches=Executors.newFixedThreadPool(2);
     final String[] pages={"Home","Search","My List","Ready","Settings"},marks={"home","search","list","check","settings"};
     final Map<String,Memory> memories=new HashMap<>();final Map<String,TvRows.Row> discoveryRows=new LinkedHashMap<>();
-    final List<RowViews> visibleRows=new ArrayList<>();final List<LinearLayout> nav=new ArrayList<>();
+    final List<RowViews> visibleRows=new ArrayList<>();final List<LinearLayout> nav=new ArrayList<>();LinearLayout profileButton;TextView incognitoMark;
     TvRows.Row openedShelf;RowViews hinted;DataStore data,warmingSource;TvRows model;Map<String,List<String>> credits=Collections.emptyMap();
     FrameLayout root,content;LinearLayout rail,body,pageRoot;StableScroll scroll;ImageView backdrop;TextView headerTitle,headerMeta,headerSummary,searchStatus;EditText input;View more;
     String page="Home",query="",remoteQuery="";boolean active,syncing,launching,gated,railOpen,restoring,canStream,projecting;long renderedRevision=-1;int generation,searchGeneration,gridCount;Future<?> searchFuture;
@@ -48,7 +48,7 @@ public final class TvActivity extends Activity {
         else if(TvSetupActivity.needed(data)){gated=true;startActivityForResult(new Intent(this,TvSetupActivity.class),42);}
         warmDiscover();warmCredits();
     }
-    @Override protected void onResume(){super.onResume();active=true;refreshIfNeeded();appendDiscover();for(TvRows.Row row:discoveryRows.values())updateCatalog(row);warmCredits();ui.removeCallbacks(syncTick);if(!gated)ui.post(syncTick);}
+    @Override protected void onResume(){super.onResume();active=true;incognitoMark.setVisibility(Incognito.on(this)?View.VISIBLE:View.GONE);refreshIfNeeded();appendDiscover();for(TvRows.Row row:discoveryRows.values())updateCatalog(row);warmCredits();ui.removeCallbacks(syncTick);if(!gated)ui.post(syncTick);}
     @Override protected void onPause(){active=false;ui.removeCallbacks(syncTick);super.onPause();}
     @Override protected void onDestroy(){generation++;searchGeneration++;ui.removeCallbacksAndMessages(null);catalogs.shutdownNow();searches.shutdownNow();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);remember();Memory m=memory();out.putString("page",page);out.putString("query",query);out.putString("row",m.row);out.putString("tile",m.tile);out.putInt("index",m.index);out.putInt("scroll",m.scroll);}
@@ -63,7 +63,14 @@ public final class TvActivity extends Activity {
         for(int n=0;n<pages.length;n++){final String target=pages[n];LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.HORIZONTAL);b.setGravity(Gravity.CENTER_VERTICAL);b.setPaddingRelative(dp(12),0,dp(10),0);b.addView(NoirIcons.icon(this,marks[n],24,TvUi.WHITE));TextView railLabel=text(label(pages[n]),18,TvUi.WHITE,true);railLabel.setSingleLine();railLabel.setPaddingRelative(dp(14),0,0,0);railLabel.setVisibility(View.GONE);b.addView(railLabel,new LinearLayout.LayoutParams(-2,-2));b.setId(View.generateViewId());b.setContentDescription(Loc.t(label(target)));TvUi.focusable(b,TvUi.BLACK,dp(9));b.setOnClickListener(v->{if(target.equals("Settings"))startActivity(new Intent(this,TvSettingsActivity.class));else showPage(target,true);});
             b.setOnKeyListener((v,key,e)->{if(key==toContent()){if(e.getAction()==KeyEvent.ACTION_DOWN)returnToContent();return true;}return key==toRail();});LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(48));bp.bottomMargin=dp(5);rail.addView(b,bp);nav.add(b);
         }
+        // Who is watching sits at the foot of the rail; OK opens "Who's watching?" to switch or add a profile.
+        {JSONObject me;try{me=data.profiles.get(data.profileId);}catch(RuntimeException e){me=new JSONObject();}String name=TvProfilesActivity.displayName(me);int color=TvUi.GOLD;try{color=android.graphics.Color.parseColor(me.optString("color"));}catch(RuntimeException ignored){}
+            rail.addView(new View(this),new LinearLayout.LayoutParams(-1,0,1));LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.HORIZONTAL);b.setGravity(Gravity.CENTER_VERTICAL);b.setPaddingRelative(dp(9),0,dp(10),0);TextView avatar=TvUi.text(this,name.isEmpty()?"?":name.substring(0,name.offsetByCodePoints(0,1)).toUpperCase(Locale.getDefault()),15,TvUi.BLACK,true);avatar.setGravity(Gravity.CENTER);android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);circle.setColor(color);avatar.setBackground(circle);b.addView(avatar,new LinearLayout.LayoutParams(dp(30),dp(30)));
+            TextView who=TvUi.text(this,name,18,TvUi.WHITE,true);who.setSingleLine();who.setEllipsize(android.text.TextUtils.TruncateAt.END);who.setPaddingRelative(dp(11),0,0,0);who.setVisibility(View.GONE);b.addView(who,new LinearLayout.LayoutParams(-2,-2));b.setId(View.generateViewId());b.setContentDescription(Loc.t("Switch profile")+" · "+name);TvUi.focusable(b,TvUi.BLACK,dp(9));b.setOnClickListener(v->startActivity(new Intent(this,TvProfilesActivity.class)));
+            b.setOnKeyListener((v,key,e)->{if(key==toContent()){if(e.getAction()==KeyEvent.ACTION_DOWN)returnToContent();return true;}return key==toRail();});rail.addView(b,new LinearLayout.LayoutParams(-1,dp(48)));profileButton=b;}
         for(int n=0;n<nav.size();n++){nav.get(n).setNextFocusUpId(nav.get(Math.max(0,n-1)).getId());nav.get(n).setNextFocusDownId(nav.get(Math.min(nav.size()-1,n+1)).getId());}
+        nav.get(nav.size()-1).setNextFocusDownId(profileButton.getId());profileButton.setNextFocusUpId(nav.get(nav.size()-1).getId());profileButton.setNextFocusDownId(profileButton.getId());
+        incognitoMark=Incognito.mark(this,14);FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);ip.setMargins(dp(28),dp(20),dp(28),0);root.addView(incognitoMark,ip);incognitoMark.setVisibility(Incognito.on(this)?View.VISIBLE:View.GONE);
         root.getViewTreeObserver().addOnGlobalFocusChangeListener((old,focus)->{expandRail(inside(rail,focus));if(inside(rail,focus)||!inRow(focus))hint(null);});setContentView(root);
     }
     /** U116: the "Ready" page is named "Keep ready" on screen, like the phone (its page key stays "Ready"). */
@@ -76,7 +83,7 @@ public final class TvActivity extends Activity {
     /** True when the rail-side arrow cannot move the search cursor any further, so it may leave the field. English is unchanged (cursor at 0). */
     boolean searchCursorAtRailEdge(){int at=input.getSelectionStart(),n=input.length();if(!Loc.arabic)return at==0;return n==0||(TextDirectionHeuristics.FIRSTSTRONG_RTL.isRtl(input.getText(),0,n)?at==0:at==n);}
     static boolean inside(View parent,View child){for(View v=child;v!=null;){if(v==parent)return true;android.view.ViewParent p=v.getParent();v=p instanceof View?(View)p:null;}return false;}
-    void expandRail(boolean expand){if(railOpen==expand)return;railOpen=expand;ViewGroup.LayoutParams p=rail.getLayoutParams();p.width=dp(expand?202:62);rail.setLayoutParams(p);for(int n=0;n<nav.size();n++)nav.get(n).getChildAt(1).setVisibility(expand?View.VISIBLE:View.GONE);}
+    void expandRail(boolean expand){if(railOpen==expand)return;railOpen=expand;ViewGroup.LayoutParams p=rail.getLayoutParams();p.width=dp(expand?202:62);rail.setLayoutParams(p);for(int n=0;n<nav.size();n++)nav.get(n).getChildAt(1).setVisibility(expand?View.VISIBLE:View.GONE);profileButton.getChildAt(1).setVisibility(expand?View.VISIBLE:View.GONE);}
     void showPage(String target,boolean focus){remember();if(!page.equals(target)){page=target;searchGeneration++;if(searchFuture!=null)searchFuture.cancel(true);if(searchTask!=null)ui.removeCallbacks(searchTask);hideKeyboard();}renderPage(!focus);if(focus)restoreFocus(page.equals("Search"));}
     void remember(){if(scroll!=null)memory().scroll=scroll.getScrollY();}
     void renderPage(boolean preserve){

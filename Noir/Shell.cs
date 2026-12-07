@@ -23,6 +23,7 @@ public partial class MainWindow
         if (!cinematic)
             PageAmbient.Background = null;
         UpdateTopBar();
+        UpdateIncognitoChip();
     }
 
     // Lets an element span the full window width from inside the padded content column.

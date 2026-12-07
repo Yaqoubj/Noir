@@ -160,6 +160,7 @@ await DetailChecks.Run(root, Check);
 SmartHistoryChecks.Run(root, Check);
 HistoryRewardsChecks.Run(Check);
 AddHistoryChecks.Run(root, Check);
+IncognitoChecks.Run(root, Check);
 OrganizerChecks.Run(root, Check);
 ProfileChecks.Run(root, Check);
 PremiumChecks.Run(root, Check);
