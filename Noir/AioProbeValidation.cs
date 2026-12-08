@@ -20,7 +20,22 @@ public partial class MainWindow
             var c = dl.Config;
             report["service"] = c.Service;
             report["manifestSet"] = c.Manifest.Length > 0;
-            var title = Environment.GetEnvironmentVariable("NOIR_PROBE_TITLE") is { Length: > 0 } t ? t : "Bureau";
+            // NOIR_PROBE_STREAMS=tt1234567:1:1,tt1234567:2:1 — why an episode has no stream here: what each
+            // link answers for it and what Noir keeps of that. Counts, kinds and release names only.
+            if (Environment.GetEnvironmentVariable("NOIR_PROBE_STREAMS") is { Length: > 0 } wanted)
+            {
+                report["streams"] = await ProbeStreams(c, wanted);
+                File.WriteAllText(
+                    Path.Combine(store.DataDirectory, "aio-probe.json"),
+                    Regex.Replace(
+                        JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }),
+                        @"https?://[^\s""\\]+",
+                        "[link]"
+                    )
+                );
+                return;
+            }
+            var title =Environment.GetEnvironmentVariable("NOIR_PROBE_TITLE") is { Length: > 0 } t ? t : "Bureau";
             var group = store
                 .Archive.First(i => !i.IsMovie && i.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
                 .GroupKey;
@@ -248,6 +263,122 @@ public partial class MainWindow
         var output = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
         output = Regex.Replace(output, @"https?://[^\s""]+", "[link]");
         File.WriteAllText(Path.Combine(store.DataDirectory, "aio-probe.json"), output);
+    }
+
+    static async Task<List<object>> ProbeStreams(DownloadCredentials c, string wanted)
+    {
+        static string Str(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? ""
+                : "";
+        string Short(string s)
+        {
+            var t = DownloadSecurity.SafeText(
+                Regex.Replace(Regex.Replace(s, @"https?://\S+", "[link]"), @"\s+", " ").Trim(),
+                c
+            );
+            return t.Length > 170 ? t[..170] : t;
+        }
+        var links = new List<(string Name, string Manifest)> { ("the link Stream uses", StreamSources.Manifest(c)) };
+        if (c.Manifest.Length > 0 && c.Manifest != StreamSources.Manifest(c))
+            links.Add(("the download link", c.Manifest));
+        var results = new List<object>();
+        using var http = DownloadSecurity.Client(TimeSpan.FromSeconds(60));
+        foreach (var id in wanted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = id.Split(':');
+            var item = new VideoItem
+            {
+                ImdbId = parts[0],
+                IsMovie = parts.Length < 3,
+                Season = parts.Length < 3 ? 0 : int.Parse(parts[1]),
+                Episode = parts.Length < 3 ? 0 : int.Parse(parts[2]),
+            };
+            foreach (var (name, manifest) in links)
+            {
+                if (manifest.Length == 0)
+                {
+                    results.Add(new { id, link = name, error = "no link set" });
+                    continue;
+                }
+                try
+                {
+                    var sw = Stopwatch.StartNew();
+                    using var request = new HttpRequestMessage(HttpMethod.Get, TorboxProvider.StreamUri(manifest, item));
+                    request.Headers.UserAgent.ParseAdd("AIO-Noir/0.15.1");
+                    using var response = await http.SendAsync(request);
+                    var text = await response.Content.ReadAsStringAsync();
+                    sw.Stop();
+                    using var doc = JsonDocument.Parse(text);
+                    var streams =
+                        doc.RootElement.TryGetProperty("streams", out var s) && s.ValueKind == JsonValueKind.Array
+                            ? s.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).ToList()
+                            : [];
+                    static JsonElement Data(JsonElement x) =>
+                        x.TryGetProperty("streamData", out var d) && d.ValueKind == JsonValueKind.Object ? d : default;
+                    var kept = StreamSources.Parse(doc.RootElement, c);
+                    results.Add(
+                        new
+                        {
+                            id,
+                            link = name,
+                            status = (int)response.StatusCode,
+                            ms = sw.ElapsedMilliseconds,
+                            answered = streams.Count,
+                            kinds = streams
+                                .GroupBy(x => Str(Data(x), "type") is { Length: > 0 } t ? t : "(no kind)")
+                                .ToDictionary(g => g.Key, g => g.Count()),
+                            withPlayableLink = streams.Count(x => Str(x, "url").StartsWith("http")),
+                            torrentOnly = streams.Count(x => Str(x, "url").Length == 0 && Str(x, "infoHash").Length > 0),
+                            opensElsewhere = streams.Count(x =>
+                                Str(x, "url").Length == 0 && Str(x, "externalUrl").Length > 0
+                            ),
+                            noirKeeps = kept.Count,
+                            noirKeepsReady = kept.Count(o => o.Cached),
+                            keptServices = kept.GroupBy(o => o.Service.Length > 0 ? o.Service : "(none)")
+                                .ToDictionary(g => g.Key, g => g.Count()),
+                            keptSample = kept.Take(4)
+                                .Select(o => new
+                                {
+                                    o.Name,
+                                    o.Resolution,
+                                    o.Size,
+                                    o.Cached,
+                                    o.Service,
+                                })
+                                .ToList(),
+                            // How each answer is labelled (the addon and service it came through), as Stremio shows it.
+                            labels = streams
+                                .Take(8)
+                                .Select(x => new
+                                {
+                                    name = Short(Str(x, "name")),
+                                    text = Short(Str(x, "description") is { Length: > 0 } d ? d : Str(x, "title")),
+                                    fields = string.Join(",", x.EnumerateObject().Select(p => p.Name)),
+                                })
+                                .ToList(),
+                            droppedSample = streams
+                                .Where(x =>
+                                    !Str(x, "url").StartsWith("http") || Str(Data(x), "type") is "error" or "p2p" or "live"
+                                )
+                                .Take(8)
+                                .Select(x => new
+                                {
+                                    kind = Str(Data(x), "type"),
+                                    name = Short(Str(x, "name")),
+                                    text = Short(Str(x, "description") is { Length: > 0 } d ? d : Str(x, "title")),
+                                })
+                                .ToList(),
+                        }
+                    );
+                }
+                catch (Exception e)
+                {
+                    results.Add(new { id, link = name, error = e.GetType().Name });
+                }
+            }
+        }
+        return results;
     }
 }
 #endif
