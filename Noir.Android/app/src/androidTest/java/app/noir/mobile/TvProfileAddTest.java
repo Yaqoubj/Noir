@@ -60,4 +60,18 @@ public final class TvProfileAddTest {
         assertTrue("The PC pairing stays",new File(root,"pc-peer.json").exists());assertTrue("The other profile is untouched",kept.exists());
         ProfileStore reopened=new ProfileStore(c);assertEquals("The profile list survives",made,reopened.current());assertEquals(2,reopened.list().length());
     }
+    // Removing the profile that is open: the TV moves to the first other profile that needs no PIN, and then the open one can go.
+    @Test public void theOpenProfileCanGoOnceTheTvMovesToAnotherOne()throws Exception{
+        Context c=isolated();ProfileStore p=new ProfileStore(c);DataStore data=new DataStore(c);String first=p.current();
+        assertNull("Alone, there is nowhere to move to",TvProfilesActivity.heir(p,first));
+        TvProfilesActivity.adopt(p,data.context,pc("pc-b","Kids","#7AA7FF",true),"1234");
+        assertNull("A locked profile is never opened without its PIN",TvProfilesActivity.heir(p,first));
+        String free=TvProfilesActivity.adopt(p,data.context,pc("pc-a","Family","#E4C084",false),"");File folder=ProfileStore.context(c,free).getFilesDir();
+        assertEquals("The locked one is passed over",free,TvProfilesActivity.heir(p,first).optString("id"));
+        // What Remove does on the open profile, without the screen.
+        p.select(free,"");String next=TvProfilesActivity.heir(p,free).optString("id");assertEquals(first,next);
+        assertThrows("Still open: it stays",IllegalArgumentException.class,()->p.delete(free,true));
+        p.select(next,"");p.delete(free,true);
+        assertEquals(first,p.current());assertEquals(2,p.list().length());assertFalse(folder.exists());
+    }
 }

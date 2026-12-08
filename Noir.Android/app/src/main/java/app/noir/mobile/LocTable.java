@@ -23,7 +23,7 @@ final class LocTable {
   m.put("Remove","إزالة");
   m.put("Hold OK on a profile to remove it from this TV.","اضغط مطولًا على موافق فوق ملف لإزالته من هذا التلفزيون.");
   m.put("Couldn't remove the profile. Try again.","تعذرت إزالة الملف. حاول مجددًا.");
-  m.put("Open another profile first, then remove this one.","افتح ملفًا آخر أولًا ثم أزل هذا الملف.");
+  m.put("Open another profile first, then remove this one.","افتح ملفًا آخر أولًا ثم أزل هذا الملف.");   m.put("This TV then opens %s.","سيفتح هذا التلفزيون %s بعد ذلك.");
   m.put("Picked for you","مختارات لك");
   m.put("More like your favourites","المزيد مثل مفضّلاتك");
   m.put("Popular in your top genre","الرائج في نوعك المفضّل");
