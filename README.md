@@ -7,7 +7,7 @@ downloads what you want, files it into tidy folders, plays it, and keeps a recor
 everything you have watched, here or somewhere else. It runs on Windows and Android
 phones, with a Google TV / Android TV app for the sofa.
 
-[**Download Noir**](https://github.com/Yaqoubj/Noir/releases/latest) · Windows 0.18.0 · Android 0.11.0 · free and open source
+[**Download Noir**](https://github.com/Yaqoubj/Noir/releases/latest) · Windows 0.19.0 · Android 0.12.0 · free and open source
 
 ![Noir Home, with cinematic artwork, Continue Watching and a status strip](docs/screenshots/home.jpg)
 
@@ -57,7 +57,8 @@ points that let you leave an episode halfway through and come back to it.
 
 - Choose audio tracks and subtitles, including English and Arabic subtitle downloads
   when available. Subtitles come from several sources, show where each one came from,
-  and sync quickly, including fixes for frame-rate mismatches.
+  and sync quickly, including fixes for frame-rate mismatches. With no key set, Noir
+  asks two free sources at once, which finds Arabic subtitles for many more titles.
 - Skip known intros, recaps and credits; let Up Next take you into the following
   episode, or cancel it.
 - Open any title in Harbor from its page.
@@ -180,9 +181,9 @@ Choose English or Arabic, with right-to-left browsing layouts and support for Ar
 ## Get started
 
 1. [Download Noir](https://github.com/Yaqoubj/Noir/releases/latest). On Windows,
-   unzip `Noir-Windows-0.18.0.zip` and run **Noir.exe**. On a phone, install
-   `Noir-Android-0.11.0.apk` (ARM64, most phones) or `Noir-Android-0.11.0-All.apk`
-   (older or unusual devices). On a TV, install `Noir-TV-0.11.0.apk`.
+   unzip `Noir-Windows-0.19.0.zip` and run **Noir.exe**. On a phone, install
+   `Noir-Android-0.12.0.apk` (ARM64, most phones) or `Noir-Android-0.12.0-All.apk`
+   (older or unusual devices). On a TV, install `Noir-TV-0.12.0.apk`.
 2. Make it yours: add your media folders on Windows, search and log what you've
    watched, or import an existing watch history. The phone works without pairing.
 3. Connect what you want: add your AIOStreams link in download settings for

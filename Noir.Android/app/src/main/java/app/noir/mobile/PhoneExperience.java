@@ -7,7 +7,7 @@ import android.view.*;
 import android.widget.*;
 
 final class PhoneExperience {
- static final String BUILD="Standalone · 2026-10-25";
+ static final String BUILD="Standalone · 2026-12-09";
  static String version(android.content.Context c){try{return "Noir for Android "+c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName+" · "+BUILD;}catch(Exception e){return "Noir for Android · "+BUILD;}}
  static {Loc.AR.put("Mode","الوضع");}
  static boolean trackerOnly(DataStore data){return data.playbackFlag("historyOnly",false);}
