@@ -19,10 +19,6 @@ public sealed class MobilePeer
     public string Hash { get; set; } = "";
     public DateTimeOffset PairedAt { get; set; }
     public HashSet<string> ProfileAccess { get; set; } = [];
-
-    // Set when the user sends this device the download settings. From then on it keeps its stream sources
-    // current by itself; keys and every other setting still need the confirmation each time.
-    public bool FollowsSources { get; set; }
 }
 
 public sealed class MobileHostConfig
@@ -901,12 +897,6 @@ public sealed class MobileSyncServer : IAsyncDisposable
                 return (403, null);
             if (!Authorized(token))
                 return (401, null);
-            lock (gate)
-                if (Config.Peers.FirstOrDefault(p => p.Hash == Hash(token)) is { FollowsSources: false } peer)
-                {
-                    peer.FollowsSources = true;
-                    SaveConfig();
-                }
             var c = downloads.Config;
             var subtitles = SubtitleSelection.From(c);
             return (
@@ -947,16 +937,15 @@ public sealed class MobileSyncServer : IAsyncDisposable
         }
     }
 
-    // The stream sources a device the user already sent the settings to may fetch by itself, or null for any other
-    // device. Only the links travel (they carry the service key that device was given); nothing else does.
+    // The stream sources every paired device keeps current by itself, as a Stremio account does for its devices;
+    // null for a device that is not paired. Pairing is the consent: the links carry the service key. Every other
+    // setting still needs the confirmation on this PC each time.
     public PhoneStreamSources? SourcesFor(string token)
     {
         if (downloads == null || !Authorized(token))
             return null;
-        lock (gate)
-            if (Config.Peers.FirstOrDefault(p => p.Hash == Hash(token)) is not { FollowsSources: true })
-                return null;
-        var links = StreamSources.LinksForPhone(downloads.Config);
+        // All of them, the saved link too: a device that was never sent the settings has none of its own.
+        var links = StreamSources.Links(downloads.Config);
         return new()
         {
             StreamLinks = links,
