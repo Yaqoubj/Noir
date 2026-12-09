@@ -19,6 +19,10 @@ public sealed class MobilePeer
     public string Hash { get; set; } = "";
     public DateTimeOffset PairedAt { get; set; }
     public HashSet<string> ProfileAccess { get; set; } = [];
+
+    // Set when the user sends this device the download settings. From then on it keeps its stream sources
+    // current by itself; keys and every other setting still need the confirmation each time.
+    public bool FollowsSources { get; set; }
 }
 
 public sealed class MobileHostConfig
@@ -509,11 +513,21 @@ public sealed class MobileSyncServer : IAsyncDisposable
                 return Results.Json(new { unlocked = status == 200 }, Json, statusCode: status);
             });
             host.MapGet("/v1/library", () => Results.Json(snapshot(), Json));
-            host.MapGet("/v1/changes", () =>
+            host.MapGet("/v1/changes", (HttpContext ctx) =>
                 Results.Json(
-                    new { revision = store.MobileRevision(), profile = MobileProfiles.Active(store.DataDirectory).Id },
+                    new
+                    {
+                        revision = store.MobileRevision(),
+                        profile = MobileProfiles.Active(store.DataDirectory).Id,
+                        sources = SourcesRevision(ctx.Request.Headers.Authorization.ToString()[7..]),
+                    },
                     Json
                 )
+            );
+            host.MapPost("/v1/phone-downloads/sources", (HttpContext ctx) =>
+                SourcesFor(ctx.Request.Headers.Authorization.ToString()[7..]) is { } sources
+                    ? Results.Json(sources, Json)
+                    : Results.StatusCode(403)
             );
             host.MapPost("/v1/discover/save", async (DiscoverInput input, HttpContext ctx) =>
             {
@@ -746,6 +760,7 @@ public sealed class MobileSyncServer : IAsyncDisposable
                         acknowledged = result.Acknowledged,
                         library = result.Library,
                         revision = result.Library!.Revision,
+                        sources = SourcesRevision(ctx.Request.Headers.Authorization.ToString()[7..]),
                     },
                     Json
                 );
@@ -886,6 +901,12 @@ public sealed class MobileSyncServer : IAsyncDisposable
                 return (403, null);
             if (!Authorized(token))
                 return (401, null);
+            lock (gate)
+                if (Config.Peers.FirstOrDefault(p => p.Hash == Hash(token)) is { FollowsSources: false } peer)
+                {
+                    peer.FollowsSources = true;
+                    SaveConfig();
+                }
             var c = downloads.Config;
             var subtitles = SubtitleSelection.From(c);
             return (
@@ -925,6 +946,26 @@ public sealed class MobileSyncServer : IAsyncDisposable
             settingsShare.Release();
         }
     }
+
+    // The stream sources a device the user already sent the settings to may fetch by itself, or null for any other
+    // device. Only the links travel (they carry the service key that device was given); nothing else does.
+    public PhoneStreamSources? SourcesFor(string token)
+    {
+        if (downloads == null || !Authorized(token))
+            return null;
+        lock (gate)
+            if (Config.Peers.FirstOrDefault(p => p.Hash == Hash(token)) is not { FollowsSources: true })
+                return null;
+        var links = StreamSources.LinksForPhone(downloads.Config);
+        return new()
+        {
+            StreamLinks = links,
+            Revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', links))))[..16],
+        };
+    }
+
+    // Told to the device with every change check, so it asks for the list only when it differs from the one it has.
+    public string SourcesRevision(string token) => SourcesFor(token)?.Revision ?? "";
 
     public object DownloadQueue() =>
         new
@@ -1226,6 +1267,12 @@ public sealed class MobileSyncServer : IAsyncDisposable
         public int Episode { get; set; } = 1;
         public bool Watchlist { get; set; }
     }
+}
+
+public sealed class PhoneStreamSources
+{
+    public string Revision { get; set; } = "";
+    public List<string> StreamLinks { get; set; } = [];
 }
 
 public sealed class PhoneDownloadSettingsPayload

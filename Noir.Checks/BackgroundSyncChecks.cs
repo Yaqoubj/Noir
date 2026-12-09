@@ -99,8 +99,9 @@ static class BackgroundSyncChecks
         check(
             changes.GetProperty("revision").GetString() == store.MobileRevision()
                 && changes.GetProperty("profile").GetString() == "default"
-                && changes.EnumerateObject().Count() == 2,
-            "Background sync: changes response is small and contains active profile and revision"
+                && changes.GetProperty("sources").GetString() == ""
+                && changes.EnumerateObject().Count() == 3,
+            "Background sync: changes response is small: active profile, revision, and no source list for a device the settings were never sent to"
         );
         var library = await client.GetFromJsonAsync<JsonElement>("/v1/library");
         check(

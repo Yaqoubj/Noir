@@ -128,6 +128,10 @@ if (args.Contains("--policy-only"))
         refused.Status == 403 && refused.Settings == null && confirmations == 1,
         "The endpoint policy refuses paired clients without explicit confirmation"
     );
+    Verify(
+        host.SourcesFor(fakeToken) == null && host.SourcesRevision(fakeToken) == "" && host.SourcesFor(new string('B', 64)) == null,
+        "A device the settings were never sent to cannot fetch the stream sources"
+    );
     allowSettings = true;
     var permitted = await host.ShareDownloadSettings(fakeToken);
     Verify(
@@ -140,8 +144,15 @@ if (args.Contains("--policy-only"))
         again.Status == 403 && again.Settings == null,
         "An earlier approval never grants a subsequent settings request"
     );
+    Verify(
+        host.SourcesFor(fakeToken) is { Revision.Length: 16 } followed
+            && followed.Revision == host.SourcesRevision(fakeToken)
+            && host.Config.Peers.Single().FollowsSources,
+        "Once the settings were sent, that device keeps its stream sources current without another confirmation"
+    );
     host.Revoke();
     Verify((await host.ShareDownloadSettings(fakeToken)).Status == 401, "Revoked phones cannot request settings");
+    Verify(host.SourcesFor(fakeToken) == null, "Revoked phones cannot fetch the stream sources");
     await using var withoutCallback = new MobileSyncServer(
         store,
         store.MobileSnapshot,
