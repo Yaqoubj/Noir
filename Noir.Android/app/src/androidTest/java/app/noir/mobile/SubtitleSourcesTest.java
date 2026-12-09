@@ -304,7 +304,7 @@ public final class SubtitleSourcesTest {
     static JSONObject movieItem()throws Exception{return new JSONObject().put("id","src-"+System.nanoTime()).put("imdb","tt0111161").put("title","Movie 2020").put("movie",true);}
     static final String DEFAULT_ROWS="{\"subtitles\":[{\"id\":\"d1\",\"lang\":\"eng\",\"url\":\"https://subs.example/default-en\",\"subtitleFileName\":\"d.srt\",\"movieReleaseName\":\"Movie 2020\"},{\"id\":\"d2\",\"lang\":\"ara\",\"url\":\"https://subs.example/default-ar\",\"subtitleFileName\":\"d.srt\",\"movieReleaseName\":\"Movie 2020\"}]}";
     static class Internet implements SubtitleClient.Transport {
-        final List<String> calls=new ArrayList<>();
+        final List<String> calls=Collections.synchronizedList(new ArrayList<>());
         public byte[] read(String url,int max){calls.add(url);return (url.contains("/subtitles/")?DEFAULT_ROWS:SRT).getBytes(StandardCharsets.UTF_8);}
     }
     static String emptyFor(String source){return source.equals("wyzie")?"[]":source.equals("subdl")?"{\"status\":true,\"subtitles\":[]}":source.equals("addon")?"{\"subtitles\":[]}":"{\"data\":[]}";}
@@ -341,14 +341,14 @@ public final class SubtitleSourcesTest {
         // Missing language, empty answer, or a failure: the default fills in, after the chosen source.
         for(Function<SubtitleTransport.Request,SubtitleTransport.Response> outcome:Arrays.<Function<SubtitleTransport.Request,SubtitleTransport.Response>>asList(r->ok(emptyFor("subdl")),r->status(429,"{}"),r->status(401,"{}"),r->status(500,"{}"))){
             Net net=new Net(outcome);Internet fallback=new Internet();SubtitleClient c=new SubtitleClient(env.data,movieItem(),fallback,sources(net));c.identityRead=true;
-            List<JSONObject> found=c.search("ar");assertEquals(1,net.requests.size());assertEquals(1,fallback.calls.size());assertTrue(fallback.calls.get(0).startsWith(SubtitleClient.DEFAULT_SOURCE+"/"));assertEquals("https://subs.example/default-ar",found.get(0).getString("url"));assertEquals("",found.get(0).optString("provider"));
+            List<JSONObject> found=c.search("ar");assertEquals(1,net.requests.size());/* Both free sources: the Stremio addon and the older search. */assertEquals(2,fallback.calls.size());assertTrue(fallback.calls.stream().anyMatch(u->u.startsWith(SubtitleClient.DEFAULT_SOURCE+"/")));assertTrue(fallback.calls.stream().anyMatch(u->u.startsWith("https://rest.opensubtitles.org/")));assertEquals("https://subs.example/default-ar",found.get(0).getString("url"));assertEquals("",found.get(0).optString("provider"));
         }
         // A download from the chosen source that fails falls back to the default for the same language.
         Net rows=new Net(r->r.url.startsWith("https://dl.subdl.com/")?status(500,""):ok("{\"status\":true,\"subtitles\":[{\"lang\":\"EN\",\"url\":\"/subtitle/1-1.zip\",\"release_name\":\"Movie 2020\"}]}"));Internet downloads=new Internet();
         SubtitleClient c=new SubtitleClient(env.data,movieItem(),downloads,sources(rows));c.identityRead=true;JSONObject sub=c.download(c.search("en").get(0));assertEquals("en",sub.getString("language"));assertTrue(sub.getString("sourceKey").startsWith("sha256:"));assertTrue(downloads.calls.size()>=2);
-        // Nothing chosen: exactly today's behaviour, one request to the default and nothing else.
+        // Nothing chosen: the two free sources (the Stremio addon and the older search) and no optional site.
         env.storage.save(new JSONObject());Net untouched=new Net(r->{throw new AssertionError("no optional site may be contacted");});Internet only=new Internet();SubtitleClient plain=new SubtitleClient(env.data,movieItem(),only,sources(untouched));plain.identityRead=true;
-        assertEquals(1,plain.search("en").size());assertEquals(1,only.calls.size());assertTrue(only.calls.get(0).startsWith(SubtitleClient.DEFAULT_SOURCE+"/"));assertEquals(0,untouched.requests.size());
+        assertEquals(1,plain.search("en").size());assertEquals(2,only.calls.size());assertTrue(only.calls.stream().anyMatch(u->u.startsWith(SubtitleClient.DEFAULT_SOURCE+"/")));assertTrue(only.calls.stream().anyMatch(u->u.startsWith("https://rest.opensubtitles.org/")));assertEquals(0,untouched.requests.size());
     }
     @Test public void savedSubtitlesKeepOnlyAHashOfTheirSource()throws Exception{
         Env env=new Env();String signed="https://sub.wyzie.io/c/abc.srt?tok=SIGNED-FAKE",leak="https://subs.example/ar?token=SECRET-LINK-FAKE";

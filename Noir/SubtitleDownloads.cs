@@ -167,6 +167,22 @@ public sealed class SubtitleDownloads
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var succeeded = false;
         var sources = SubtitleAddon.Sources("", true);
+        // The second free source is asked at the same time, each language on its own, and may not hold the search up.
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        patience.CancelAfter(TimeSpan.FromSeconds(15));
+        async Task<byte[]> Older(string url)
+        {
+            if (secure)
+                return await providers.File(settings, url, patience.Token);
+            using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, patience.Token);
+            response.EnsureSuccessStatusCode();
+            return await Limited(response.Content, 4 * 1024 * 1024, patience.Token);
+        }
+        var older = (languages ?? ["en", "ar"])
+            .Where(l => l is "en" or "ar")
+            .Distinct()
+            .Select(l => Older(OpenSubtitlesOrg.Url(imdb, item.IsMovie, item.Season, item.Episode, l)))
+            .ToList();
         foreach (var baseUrl in sources)
         {
             try
@@ -248,10 +264,21 @@ public sealed class SubtitleDownloads
                 when (e is HttpRequestException or JsonException or IOException
                     || e is OperationCanceledException && !ct.IsCancellationRequested
                 )
+            { }
+        }
+        foreach (var answer in older)
+        {
+            try
             {
-                if (sources.Count == 1)
-                    throw new IOException("Subtitle lookup unavailable.");
+                foreach (var candidate in OpenSubtitlesOrg.Parse(await answer, item, release))
+                    if (seen.Add(candidate.Url))
+                        result.Add(candidate);
+                succeeded = true;
             }
+            catch (Exception e)
+                when (e is HttpRequestException or JsonException or IOException
+                    || e is OperationCanceledException && !ct.IsCancellationRequested
+                ) { }
         }
         if (!succeeded)
             throw new IOException("Subtitle lookup unavailable.");

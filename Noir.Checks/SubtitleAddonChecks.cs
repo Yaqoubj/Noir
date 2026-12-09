@@ -11,18 +11,23 @@ static class SubtitleAddonChecks
         public List<Uri> Requests = [];
         public string Manifest = "{\"name\":\"SubDL\",\"resources\":[\"subtitles\"]}";
         public bool FailCustom,
+            FailDefault,
             Large;
         public string? Results;
+
+        // What the older OpenSubtitles.org search answers (one request per language).
+        public string Older = "[]";
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var uri = request.RequestUri!;
             Requests.Add(uri);
             var custom = uri.Host == "addon.example";
-            if (custom && FailCustom)
+            if (custom && FailCustom || FailDefault && uri.Host == "opensubtitles-v3.strem.io")
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             var content =
-                uri.AbsolutePath.EndsWith("/manifest.json") ? Manifest
+                uri.Host == "rest.opensubtitles.org" ? Older
+                : uri.AbsolutePath.EndsWith("/manifest.json") ? Manifest
                 : uri.AbsolutePath.Contains("/subtitles/")
                     ? Results
                         ?? (
@@ -176,7 +181,8 @@ static class SubtitleAddonChecks
         provider.Requests.Clear();
         results = await engine.Search(item, "release.mkv", CancellationToken.None, false);
         check(
-            results.Count == 3 && provider.Requests.Count == 2,
+            // The custom addon, then the free sources: the Stremio addon and the older search once per language.
+            results.Count == 3 && provider.Requests.Count == 4,
             "Mixed subtitle mode still returns default results when the custom addon fails"
         );
         settings.Only = true;
@@ -196,9 +202,60 @@ static class SubtitleAddonChecks
         provider.Requests.Clear();
         await engine.Search(item, "release.mkv", CancellationToken.None, false);
         check(
-            provider.Requests.Count == 1 && provider.Requests[0].Host == "opensubtitles-v3.strem.io",
-            "No custom link retains the default OpenSubtitles search"
+            provider
+                .Requests.Select(u => u.Host)
+                .Order()
+                .SequenceEqual(["opensubtitles-v3.strem.io", "rest.opensubtitles.org", "rest.opensubtitles.org"]),
+            "No custom link asks both free sources: the Stremio addon and the older OpenSubtitles search"
         );
+        check(
+            provider.Requests.Any(u => u.AbsolutePath == "/search/episode-2/imdbid-123/season-1/sublanguageid-ara")
+                && provider.Requests.Any(u => u.AbsolutePath.EndsWith("/sublanguageid-eng"))
+                && OpenSubtitlesOrg.Url("tt0209144", true, 0, 0, "ar")
+                    == "https://rest.opensubtitles.org/search/imdbid-0209144/sublanguageid-ara",
+            "The older search is asked per language, by episode for a series and by title for a film"
+        );
+        object Row(string id, string downloads, string episode = "2", string format = "srt", string? link = null, string bad = "0") =>
+            new
+            {
+                IDSubtitleFile = id,
+                SubLanguageID = "ara",
+                SubFormat = format,
+                SubFileName = "Show.S01E0" + episode + "." + id + "." + format,
+                MovieReleaseName = "Show.S01E0" + episode,
+                SubDownloadLink = link ?? "https://dl.opensubtitles.org/en/download/src-api/file/" + id + ".gz",
+                SubDownloadsCnt = downloads,
+                SeriesSeason = "1",
+                SeriesEpisode = episode,
+                SubBad = bad,
+            };
+        provider.Older = JsonSerializer.Serialize(
+            new[]
+            {
+                Row("few", "5"),
+                Row("many", "90"),
+                Row("other-episode", "500", episode: "3"),
+                Row("not-text", "500", format: "sub"),
+                Row("elsewhere", "500", link: "https://elsewhere.example/x.gz"),
+                Row("plain", "500", link: "http://dl.opensubtitles.org/x.gz"),
+                Row("bad", "500", bad: "1"),
+            }
+        );
+        var both = await engine.Search(item, "release.mkv", CancellationToken.None, false);
+        check(
+            both.Count == 5
+                && both.Count(s => s.Language == "ar") == 3
+                && both.Select(s => s.Id).Where(id => id is "few" or "many").SequenceEqual(["many", "few"]),
+            "The older search adds its Arabic files, most used first, and leaves out other episodes, formats, hosts and bad files"
+        );
+        provider.FailDefault = true;
+        both = await engine.Search(item, "release.mkv", CancellationToken.None, false);
+        check(
+            both.Select(s => s.Id).SequenceEqual(["many", "few"]),
+            "The older search still answers when the Stremio addon is down"
+        );
+        provider.FailDefault = false;
+        provider.Older = "[]";
         settings = (link, true);
         File.WriteAllBytes(item.Path, new byte[131072]);
         provider.Requests.Clear();

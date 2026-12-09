@@ -252,6 +252,9 @@ static class SmartDownloadChecks
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             string body;
+            // The older search has nothing for this title; it is not a file download.
+            if (request.RequestUri!.Host == "rest.opensubtitles.org")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") });
             if (request.RequestUri!.Host == "opensubtitles-v3.strem.io")
             {
                 HashRequested =

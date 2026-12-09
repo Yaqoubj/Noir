@@ -108,3 +108,71 @@ public static class SubtitleAddon
         }
     }
 }
+
+// The older OpenSubtitles.org search. It needs no key and lists files the Stremio addon leaves out (Arabic for many
+// films), so both are asked. One language per request; its files are often not UTF-8, which Decode handles.
+public static class OpenSubtitlesOrg
+{
+    public static string Url(string imdb, bool movie, int season, int episode, string language) =>
+        "https://rest.opensubtitles.org/search/"
+        + (movie ? "" : "episode-" + episode + "/")
+        + "imdbid-"
+        + imdb[2..]
+        + (movie ? "" : "/season-" + season)
+        + "/sublanguageid-"
+        + (language == "ar" ? "ara" : "eng");
+
+    public static List<SubtitleCandidate> Parse(byte[] bytes, VideoItem item, string release)
+    {
+        using var doc = JsonDocument.Parse(bytes);
+        var found = new List<(int Downloads, SubtitleCandidate Candidate)>();
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            throw new JsonException();
+        foreach (var row in doc.RootElement.EnumerateArray().Take(500))
+        {
+            if (row.ValueKind != JsonValueKind.Object)
+                continue;
+            string Text(string k) =>
+                row.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            var language = SubtitleDownloads.Language(Text("SubLanguageID"));
+            var name = Text("SubFileName");
+            var link = Text("SubDownloadLink");
+            if (
+                language.Length == 0
+                || Text("SubFormat").ToLowerInvariant() is not ("srt" or "ass" or "ssa" or "vtt")
+                || Text("SubBad") == "1"
+                || !Uri.TryCreate(link, UriKind.Absolute, out var u)
+                || u.Scheme != "https"
+                || u.Host != "dl.opensubtitles.org"
+                || u.UserInfo.Length > 0
+            )
+                continue;
+            if (
+                !item.IsMovie
+                && (
+                    int.TryParse(Text("SeriesSeason"), out var season) && season != item.Season
+                    || int.TryParse(Text("SeriesEpisode"), out var episode) && episode != item.Episode
+                )
+            )
+                continue;
+            var rel = Text("MovieReleaseName");
+            _ = int.TryParse(Text("SubDownloadsCnt"), out var downloads);
+            found.Add(
+                (
+                    downloads,
+                    new(
+                        Text("IDSubtitleFile"),
+                        language,
+                        SubtitleDownloads.TextSubtitle(name) ? name : "subtitle." + Text("SubFormat").ToLowerInvariant(),
+                        rel,
+                        link,
+                        false,
+                        SubtitleDownloads.ReleaseScore(rel + " " + name, release)
+                    )
+                )
+            );
+        }
+        // The most used first: the caller's sort by score keeps this order among equals.
+        return found.OrderByDescending(f => f.Downloads).Select(f => f.Candidate).ToList();
+    }
+}

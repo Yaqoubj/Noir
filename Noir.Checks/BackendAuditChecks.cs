@@ -108,7 +108,8 @@ static class BackendAuditChecks
             streamTarget: target
         );
         check(
-            subtitleHandler.Calls == 1
+            // One round for both languages: the addon once, the older search once per language.
+                subtitleHandler.Calls == 3
                 && message.Contains("English lookup unavailable")
                 && message.Contains("Arabic lookup unavailable"),
             "Audit: both subtitle languages reuse a failed language-independent lookup"

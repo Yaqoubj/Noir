@@ -101,6 +101,46 @@ if (args.Contains("--subtitle-providers"))
     Console.WriteLine("SUBTITLE CHECKS PASSED");
     return;
 }
+// Asks the real free subtitle sources (no key) what they have for a film, and saves one Arabic file from them.
+if (args.Contains("--subtitles-live"))
+{
+    var liveDir = Path.Combine(root, "subtitles-live-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(liveDir);
+    using var liveHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
+    var live = new SubtitleDownloads(liveDir, liveHttp);
+    foreach (
+        var title in new[]
+        {
+            new VideoItem { Id = "memento", Title = "Memento", ImdbId = "tt0209144", IsMovie = true },
+            new VideoItem { Id = "bb", Title = "Breaking Bad", ImdbId = "tt0903747", Season = 1, Episode = 1 },
+            new VideoItem { Id = "siblings", Title = "My Sibling's Romance", ImdbId = "tt31867638", Season = 2, Episode = 1 },
+        }
+    )
+    {
+        var found = await live.Search(title, title.Title, CancellationToken.None, false);
+        Console.WriteLine(
+            title.Title
+                + ": Arabic "
+                + found.Count(c => c.Language == "ar")
+                + " (older search "
+                + found.Count(c => c.Language == "ar" && c.Url.Contains("dl.opensubtitles.org"))
+                + "), English "
+                + found.Count(c => c.Language == "en")
+        );
+    }
+    var film = new VideoItem { Id = "memento", Title = "Memento", ImdbId = "tt0209144", IsMovie = true };
+    var saved = SubtitleDownloads.StreamTarget(liveDir, film, "Memento.2000.1080p.BluRay");
+    Console.WriteLine(
+        await live.Fetch(film, "Memento.2000.1080p.BluRay", ["ar"], false, CancellationToken.None, streamTarget: saved)
+    );
+    var text = Directory
+        .GetFiles(Path.GetDirectoryName(saved.Path)!, "*.srt")
+        .Select(File.ReadAllText)
+        .FirstOrDefault("");
+    Console.WriteLine("Saved Arabic file: " + text.Length + " characters, Arabic letters " + text.Count(ch => ch >= 0x600 && ch <= 0x6FF));
+    Directory.Delete(liveDir, true);
+    return;
+}
 if (Environment.GetEnvironmentVariable("NOIR_STREAM_SYNC_VIDEO") is { Length: > 0 } realVideo)
 {
     await StreamSamplingChecks.RunReal(

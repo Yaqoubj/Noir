@@ -140,16 +140,36 @@ final class SubtitleClient {
     List<JSONObject> defaultSearch(String lang,String imdb)throws Exception{
         List<String> urls=searchUrls("",true,imdb,item.optBoolean("movie"),item.optInt("season"),item.optInt("episode"),release,videoHash);
         List<JSONObject> found=new ArrayList<>();Set<String> seen=new HashSet<>();boolean succeeded=false;
+        // The second free source is asked at the same time, on its own thread, and may not hold the search up.
+        java.util.concurrent.FutureTask<byte[]> older=new java.util.concurrent.FutureTask<>(()->internet.read(olderUrl(imdb,item.optBoolean("movie"),item.optInt("season"),item.optInt("episode"),lang),MAX));Thread asking=new Thread(older,"noir-subtitles-older");asking.start();
         for(String url:urls)try{
             JSONObject response=new JSONObject(new String(internet.read(url,MAX),StandardCharsets.UTF_8));succeeded=true;JSONArray all=response.optJSONArray("subtitles");if(all==null)continue;
             for(int n=0;n<Math.min(500,all.length());n++){JSONObject candidate=all.optJSONObject(n);if(candidate==null||!language(candidate.optString("lang")).equals(lang))continue;
                 if(!item.optBoolean("movie")&&(candidate.opt("season") instanceof Number&&candidate.optInt("season")!=item.optInt("season")||candidate.opt("episode") instanceof Number&&candidate.optInt("episode")!=item.optInt("episode")))continue;
                 String link=candidate.optString("url");if(!validUrl(link)||!seen.add(link))continue;DataStore.put(candidate,"language",lang);DataStore.put(candidate,"score",(candidate.optString("m").equals("h")?1000:0)+releaseScore(candidate.optString("movieReleaseName")+" "+candidate.optString("subtitleFileName"),release));found.add(candidate);
             }
-        }catch(Exception e){if(Thread.currentThread().isInterrupted())throw new IOException("Subtitle lookup cancelled.");if(urls.size()==1)throw new IOException("Subtitle lookup unavailable.");}
+        }catch(Exception e){if(Thread.currentThread().isInterrupted()){asking.interrupt();throw new IOException("Subtitle lookup cancelled.");}}
+        try{for(JSONObject c:older(older.get(15,java.util.concurrent.TimeUnit.SECONDS),item,lang,release))if(seen.add(c.optString("url")))found.add(c);succeeded=true;}
+        catch(InterruptedException e){asking.interrupt();Thread.currentThread().interrupt();throw new IOException("Subtitle lookup cancelled.");}
+        catch(Exception e){asking.interrupt();}
         if(!succeeded)throw new IOException("Subtitle lookup unavailable.");found.sort(Comparator.comparingInt((JSONObject c)->c.optInt("score")).reversed());return new ArrayList<>(found.subList(0,Math.min(500,found.size())));
     }
     static final String DEFAULT_SOURCE="https://opensubtitles-v3.strem.io";
+    /** The older OpenSubtitles.org search. It needs no key and lists files the Stremio addon leaves out (Arabic for many films), so both are asked. One language per request. Mirrors OpenSubtitlesOrg in Noir/SubtitleAddon.cs. */
+    static String olderUrl(String imdb,boolean movie,int season,int episode,String lang){return "https://rest.opensubtitles.org/search/"+(movie?"":"episode-"+episode+"/")+"imdbid-"+imdb.substring(2)+(movie?"":"/season-"+season)+"/sublanguageid-"+(lang.equals("ar")?"ara":"eng");}
+    static int number(String text,int missing){try{return Integer.parseInt(text.trim());}catch(NumberFormatException e){return missing;}}
+    /** Its files for one language, most used first. Other episodes, formats that are not text, other hosts and files marked bad are left out. */
+    static List<JSONObject> older(byte[] bytes,JSONObject item,String lang,String release)throws Exception{
+        JSONArray rows=new JSONArray(new String(bytes,StandardCharsets.UTF_8));List<JSONObject> found=new ArrayList<>();boolean movie=item.optBoolean("movie");
+        for(int n=0;n<Math.min(500,rows.length());n++){JSONObject row=rows.optJSONObject(n);if(row==null||!language(row.optString("SubLanguageID")).equals(lang))continue;
+            String format=row.optString("SubFormat").toLowerCase(Locale.ROOT),link=row.optString("SubDownloadLink"),name=row.optString("SubFileName"),rel=row.optString("MovieReleaseName");
+            if(!Arrays.asList("srt","ass","ssa","vtt").contains(format)||row.optString("SubBad").equals("1")||!validUrl(link))continue;
+            try{if(!"dl.opensubtitles.org".equals(new URI(link).getHost()))continue;}catch(Exception e){continue;}
+            if(!movie&&(number(row.optString("SeriesSeason"),item.optInt("season"))!=item.optInt("season")||number(row.optString("SeriesEpisode"),item.optInt("episode"))!=item.optInt("episode")))continue;
+            JSONObject c=new JSONObject();DataStore.put(c,"id",row.optString("IDSubtitleFile"));DataStore.put(c,"url",link);DataStore.put(c,"language",lang);DataStore.put(c,"subtitleFileName",extension(name).equals("."+format)?name:"subtitle."+format);DataStore.put(c,"movieReleaseName",rel);DataStore.put(c,"m","");DataStore.put(c,"score",releaseScore(rel+" "+name,release));DataStore.put(c,"downloads",number(row.optString("SubDownloadsCnt"),0));found.add(c);
+        }
+        found.sort(Comparator.comparingInt((JSONObject c)->c.optInt("downloads")).reversed());return found;
+    }
     static String normalizeAddon(String value)throws IOException{
         String text=value.trim();if(text.isEmpty())return "";if(text.regionMatches(true,0,"stremio://",0,10))text="https://"+text.substring(10);
         try{URI u=new URI(text);String host=u.getHost();if(!"https".equalsIgnoreCase(u.getScheme())||host==null||u.getRawUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443)||u.getRawQuery()!=null||u.getRawFragment()!=null||host.equalsIgnoreCase("localhost")||host.equals("127.0.0.1")||host.equals("[::1]"))throw new IOException();
