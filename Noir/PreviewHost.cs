@@ -209,6 +209,10 @@ public static class PreviewHost
         Panel? overlayParent;
         int overlayIndex;
         public FrameworkElement? Overlay;
+
+        // The overlay that was moved onto the video. The tile can be given a new one while the preview plays
+        // (a redraw), so what goes back is this one, not whatever Overlay is by then.
+        FrameworkElement? lifted;
         UIElement? original;
         WebView2CompositionControl? web;
         static bool webBroken;
@@ -460,12 +464,13 @@ public static class PreviewHost
                     };
                     video = new VideoView { MediaPlayer = player };
                     layer.Children.Add(video);
-                    if (Overlay?.Parent is Panel owner)
+                    if (Overlay is { Parent: Panel owner } over)
                     {
                         overlayParent = owner;
-                        overlayIndex = owner.Children.IndexOf(Overlay);
-                        owner.Children.Remove(Overlay);
-                        video.Content = Overlay;
+                        overlayIndex = owner.Children.IndexOf(over);
+                        owner.Children.Remove(over);
+                        lifted = over;
+                        video.Content = over;
                     }
                     using var source = new Media(engine, local ? new Uri(Path.GetFullPath(item.Path)) : stream!);
                     source.AddOption(":no-audio");
@@ -531,10 +536,34 @@ public static class PreviewHost
             }
             if (video != null)
             {
-                video.Content = null;
-                if (Overlay != null && overlayParent != null)
-                    overlayParent.Children.Insert(Math.Min(overlayIndex, overlayParent.Children.Count), Overlay);
+                // Fields first: if putting the overlay back fails, the next call must not try again (the error box
+                // takes focus, which calls Dispose again, and the box would repeat for ever).
+                var back = lifted;
+                var home = overlayParent;
+                lifted = null;
                 overlayParent = null;
+                video.Content = null;
+                if (back != null && home != null)
+                    try
+                    {
+                        // Still held by the video's own window: let go of it before it returns to the tile.
+                        switch (back.Parent)
+                        {
+                            case Panel holder:
+                                holder.Children.Remove(back);
+                                break;
+                            case Decorator holder:
+                                holder.Child = null;
+                                break;
+                            case ContentControl holder:
+                                holder.Content = null;
+                                break;
+                        }
+                        // A redrawn tile has its new overlay already; the old one is not put beside it.
+                        if (back.Parent == null && (Overlay == null || Overlay == back))
+                            home.Children.Insert(Math.Min(overlayIndex, home.Children.Count), back);
+                    }
+                    catch (InvalidOperationException) { }
                 video.MediaPlayer = null;
                 layer?.Children.Remove(video);
                 video.Dispose();
