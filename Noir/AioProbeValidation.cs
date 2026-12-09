@@ -372,6 +372,37 @@ public partial class MainWindow
                 Season = parts.Length < 3 ? 0 : int.Parse(parts[1]),
                 Episode = parts.Length < 3 ? 0 : int.Parse(parts[2]),
             };
+            // Each source on its own: which of them answer, and with what.
+            var each = new List<object>();
+            foreach (var addon in c.StreamAddons.Where(x => !x.Off))
+            {
+                var one = Stopwatch.StartNew();
+                try
+                {
+                    var alone = await StreamSources.Find(
+                        new() { OriginalManifest = addon.Url },
+                        item,
+                        http,
+                        CancellationToken.None
+                    );
+                    each.Add(
+                        new
+                        {
+                            addon.Name,
+                            addon.From,
+                            ms = one.ElapsedMilliseconds,
+                            found = alone.Count,
+                            ready = alone.Count(o => o.Cached),
+                            sample = alone.Take(2).Select(o => DownloadSecurity.SafeText(o.Name, c)).ToList(),
+                        }
+                    );
+                }
+                catch (IOException e)
+                {
+                    each.Add(new { addon.Name, addon.From, ms = one.ElapsedMilliseconds, error = DownloadSecurity.SafeText(e.Message, c) });
+                }
+            }
+            runs.Add(new { id, each });
             var sw = Stopwatch.StartNew();
             try
             {
