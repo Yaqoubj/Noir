@@ -168,6 +168,19 @@ public sealed partial class PcDownloads : IDisposable
         }
     }
 
+    // The stream sources belong to the PC, like the keys: saved once and used by every profile. True when changed.
+    public bool ChangeStreamAddons(Func<DownloadCredentials, bool> change)
+    {
+        lock (gate)
+        {
+            if (!change(credentials))
+                return false;
+            Persist(credentials);
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     public void SaveReleaseFilters(string quality, string language, bool readyOnly, bool sizeLimit)
     {
         lock (gate)
@@ -218,6 +231,7 @@ public sealed partial class PcDownloads : IDisposable
             if (!store.State.Roots.Any(r => r.Path.Equals(root, StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("Choose a folder already added to the library.");
         var c = Config;
+        var account = StreamSuggestions.Account(c);
         if (c.Service == "TorBox")
             c.TorBoxKey = c.Key;
         else if (c.Service == "Real-Debrid")
@@ -249,9 +263,15 @@ public sealed partial class PcDownloads : IDisposable
             c.AutoSwitch = autoSwitch.Value;
         if (maxActiveTorrents != null)
             c.MaxActiveTorrents = Math.Clamp(maxActiveTorrents.Value, 1, 20);
-        Persist(c);
         lock (gate)
+        {
+            // The form never edits the sources: the list is the one in use now, not the copy read above.
+            c.StreamAddons = credentials.StreamAddons;
+            if (StreamSuggestions.Account(c) != account)
+                StreamSuggestions.Rekey(c);
+            Persist(c);
             credentials = c;
+        }
         Changed?.Invoke();
         Signal();
     }

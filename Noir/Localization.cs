@@ -46,6 +46,16 @@ static class Loc
 
     static readonly Dictionary<string, string> Ar = new()
     {
+        ["Stremio didn't answer. Try again shortly."] = "لم يستجب Stremio. حاول مجددًا بعد قليل.",
+        ["Stremio needs to be connected again."] = "يجب إعادة ربط Stremio.",
+        ["Couldn't reach Stremio. Try again shortly."] = "تعذر الوصول إلى Stremio. حاول مجددًا بعد قليل.",
+        ["Add your TorBox or Real-Debrid key first."] = "أضف مفتاح TorBox أو Real-Debrid أولًا.",
+        ["This key can't be used with this source."] = "لا يمكن استخدام هذا المفتاح مع هذا المصدر.",
+        ["MediaFusion didn't accept your TorBox key."] = "لم يقبل MediaFusion مفتاح TorBox.",
+        ["MediaFusion didn't accept your Real-Debrid key."] = "لم يقبل MediaFusion مفتاح Real-Debrid.",
+        ["MediaFusion didn't answer. Try again shortly."] = "لم يستجب MediaFusion. حاول مجددًا بعد قليل.",
+        ["Couldn't reach MediaFusion. Try again shortly."] = "تعذر الوصول إلى MediaFusion. حاول مجددًا بعد قليل.",
+        ["Downloads are starting. Try again shortly."] = "التنزيلات قيد التشغيل. حاول مجددًا بعد قليل.",
         [
             "The profile list could not be read. It was left untouched at {0}. Profile changes will not be saved until it is fixed or removed."
         ] =

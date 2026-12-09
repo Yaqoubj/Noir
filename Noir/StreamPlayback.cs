@@ -22,7 +22,7 @@ public partial class MainWindow
         previous?.Cancel();
     }
 
-    bool CanStream => downloads != null && StreamSources.Manifest(downloads.Config).Length > 0;
+    bool CanStream => downloads != null && StreamSources.Links(downloads.Config).Count > 0;
 
     // Stream sits beside every download option; without an AIOStreams link it explains where to add one.
     bool StreamOffered => downloads != null;

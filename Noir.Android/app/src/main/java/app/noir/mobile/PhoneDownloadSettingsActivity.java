@@ -54,7 +54,8 @@ public final class PhoneDownloadSettingsActivity extends PhoneScreen {
         body.addView(text("Stream and download using this phone's internet connection. No PC or pairing required. Saved credentials are encrypted on this phone.",14));
         torrentFields();
         EditText manifest=input("AIOStreams manifest URL · required", "",true),torbox=input("TorBox API key · optional", "",true),rd=input("Real-Debrid API key · optional","",true);
-        manifest.setHint(config.optString("manifest").isEmpty()?"HTTPS installation URL":"Saved · leave blank to keep");torbox.setHint(config.optString("torBoxKey").isEmpty()?"Optional":"Saved · leave blank to keep");rd.setHint(config.optString("realDebridKey").isEmpty()?"Optional":"Saved · leave blank to keep");
+        manifest.setHint(config.optString("manifest").isEmpty()?"HTTPS installation URL":"Saved · leave blank to keep");
+        int otherSources=config.optJSONArray("streamLinks")==null?0:config.optJSONArray("streamLinks").length();if(otherSources>0)body.addView(text(Loc.f("Streams also come from %d other sources copied from your PC.",otherSources),13));torbox.setHint(config.optString("torBoxKey").isEmpty()?"Optional":"Saved · leave blank to keep");rd.setHint(config.optString("realDebridKey").isEmpty()?"Optional":"Saved · leave blank to keep");
         Spinner resolution=spinner("Preferred resolution",new String[]{"1080p","720p","2160p","Any"},config.optString("preferredResolution","1080p"));Spinner language=spinner("Preferred audio language",new String[]{"Any","English","Arabic"},config.optString("language","Any"));EditText maximum=input("Maximum episode size in MB · 0 for no limit",Long.toString(config.optLong("maxEpisodeBytes")/1048576),false);maximum.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         subtitleControls();
         body.addView(button(Loc.t("Check"),()->checkSubtitle(DataStore.copy(config),false),false));

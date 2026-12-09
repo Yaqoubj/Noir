@@ -31,7 +31,7 @@ public final class TvSetupActivity extends Activity {
     static String t(String s){return Loc.t(s);}
     public static boolean needed(DataStore data){
         if(data==null||data.paired()||data.itemsShared().length()>0||data.prefs().optBoolean("tvSetupSkipped"))return false;
-        try{return new PhoneDownloadSettings(data.context).load().optString("manifest").trim().isEmpty();}catch(Exception e){return true;}
+        try{return PhoneDownloadProvider.streamLinks(new PhoneDownloadSettings(data.context).load()).isEmpty();}catch(Exception e){return true;}
     }
     @Override protected void onCreate(Bundle b){super.onCreate(b);
         FrameLayout root=TvUi.screen(this);LinearLayout body=column(this);body.setGravity(Gravity.CENTER_VERTICAL);root.addView(body,new FrameLayout.LayoutParams(-1,-1));

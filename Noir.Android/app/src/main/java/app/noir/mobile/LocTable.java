@@ -23,7 +23,7 @@ final class LocTable {
   m.put("Remove","إزالة");
   m.put("Hold OK on a profile to remove it from this TV.","اضغط مطولًا على موافق فوق ملف لإزالته من هذا التلفزيون.");
   m.put("Couldn't remove the profile. Try again.","تعذرت إزالة الملف. حاول مجددًا.");
-  m.put("Open another profile first, then remove this one.","افتح ملفًا آخر أولًا ثم أزل هذا الملف.");   m.put("This TV then opens %s.","سيفتح هذا التلفزيون %s بعد ذلك.");
+  m.put("Open another profile first, then remove this one.","افتح ملفًا آخر أولًا ثم أزل هذا الملف.");   m.put("This TV then opens %s.","سيفتح هذا التلفزيون %s بعد ذلك.");m.put("None of your stream sources answered. Try again shortly.","لم يستجب أي من مصادر البث. حاول مجددًا بعد قليل.");m.put("Streams also come from %d other sources copied from your PC.","يأتي البث أيضًا من %d مصادر أخرى منسوخة من حاسوبك.");
   m.put("Picked for you","مختارات لك");
   m.put("More like your favourites","المزيد مثل مفضّلاتك");
   m.put("Popular in your top genre","الرائج في نوعك المفضّل");

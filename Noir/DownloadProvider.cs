@@ -9,6 +9,21 @@ using System.Text.RegularExpressions;
 
 namespace Noir;
 
+/// <summary>One place streams come from: the link of a Stremio stream addon.</summary>
+public sealed class StreamAddon
+{
+    public string Url { get; set; } = "";
+    public string Name { get; set; } = "";
+
+    // "stremio": installed in the connected Stremio account. "own": a link added here by hand.
+    // "suggested": built by Noir from a suggestion and the user's own service key (Name is the suggestion's).
+    // "saved": the saved AIOStreams link, listed only while it is switched off.
+    public string From { get; set; } = "own";
+
+    // Kept in the list but not asked: a Stremio addon the user doesn't want Noir to use stays remembered.
+    public bool Off { get; set; }
+}
+
 public sealed class DownloadCredentials
 {
     public string Service { get; set; } = "TorBox";
@@ -50,6 +65,9 @@ public sealed class DownloadCredentials
     public bool AutoSwitch { get; set; } = true;
     public int MaxActiveTorrents { get; set; } = 3;
     public string OriginalManifest { get; set; } = "";
+
+    // Every other place streams come from (see StreamSources.Links); the AIOStreams link above is always the first.
+    public List<StreamAddon> StreamAddons { get; set; } = [];
 }
 
 /// <summary>
@@ -69,6 +87,7 @@ public static class SharedKeys
         nameof(DownloadCredentials.Manifest),
         nameof(DownloadCredentials.Key),
         nameof(DownloadCredentials.OriginalManifest),
+        nameof(DownloadCredentials.StreamAddons),
         nameof(DownloadCredentials.SubtitleAddonUrl),
         nameof(DownloadCredentials.SubtitleSource),
         nameof(DownloadCredentials.SubtitleApiKey),

@@ -901,6 +901,7 @@ public sealed class MobileSyncServer : IAsyncDisposable
                     SubtitleAddonUrl = c.SubtitleAddonUrl,
                     SubtitleAddonOnly = c.SubtitleAddonOnly,
                     Manifest = c.Manifest,
+                    StreamLinks = StreamSources.LinksForPhone(c),
                     TorBoxKey =
                         c.TorBoxKey.Length > 0 ? c.TorBoxKey
                         : c.Service == "TorBox" ? c.Key
@@ -1243,6 +1244,9 @@ public sealed class PhoneDownloadSettingsPayload
     public string SubtitlePassword { get; set; } = "";
     public string SubtitleAddonAuth { get; set; } = "";
     public string Manifest { get; set; } = "";
+
+    // The other places streams come from; the phone asks its AIOStreams link and each of these.
+    public List<string> StreamLinks { get; set; } = [];
     public string TorBoxKey { get; set; } = "";
     public string RealDebridKey { get; set; } = "";
     public string PreferredResolution { get; set; } = "1080p";

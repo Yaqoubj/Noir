@@ -24,7 +24,13 @@ public partial class MainWindow
             // link answers for it and what Noir keeps of that. Counts, kinds and release names only.
             if (Environment.GetEnvironmentVariable("NOIR_PROBE_STREAMS") is { Length: > 0 } wanted)
             {
+                if (Environment.GetEnvironmentVariable("NOIR_PROBE_STREMIO") == "1")
+                    report["stremioAddons"] = await ProbeStremioAddons(c);
                 report["streams"] = await ProbeStreams(c, wanted);
+                // NOIR_PROBE_FOLLOW=1 — the search Noir really runs: follow the Stremio account's stream addons
+                // (saved in this data folder only), then ask every source at once.
+                if (Environment.GetEnvironmentVariable("NOIR_PROBE_FOLLOW") == "1")
+                    report["search"] = await ProbeSearch(dl, wanted);
                 File.WriteAllText(
                     Path.Combine(store.DataDirectory, "aio-probe.json"),
                     Regex.Replace(
@@ -265,6 +271,151 @@ public partial class MainWindow
         File.WriteAllText(Path.Combine(store.DataDirectory, "aio-probe.json"), output);
     }
 
+    // The addons installed in the connected Stremio account: names and hosts, and whether Noir's links are among them.
+    async Task<object> ProbeStremioAddons(DownloadCredentials c)
+    {
+        var key = StremioLibraryWriter.StoredKey(store.DataDirectory);
+        if (key == null)
+            return "Stremio is not connected";
+        static string Same(string a, string b) =>
+            a.Length > 0 && a.Trim().TrimEnd('/').Equals(b.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                ? "yes"
+                : "no";
+        using var http = DownloadSecurity.Client(TimeSpan.FromSeconds(30));
+        using var content = new StringContent(
+            JsonSerializer.Serialize(
+                new
+                {
+                    type = "AddonCollectionGet",
+                    authKey = key,
+                    update = true,
+                }
+            ),
+            System.Text.Encoding.UTF8,
+            "application/json"
+        );
+        using var response = await http.PostAsync(StremioLibraryWriter.Api + "addonCollectionGet", content);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (
+            !doc.RootElement.TryGetProperty("result", out var result)
+            || result.ValueKind != JsonValueKind.Object
+            || !result.TryGetProperty("addons", out var addons)
+            || addons.ValueKind != JsonValueKind.Array
+        )
+            return "no addon list (status " + (int)response.StatusCode + ")";
+        var list = new List<object>();
+        foreach (var a in addons.EnumerateArray())
+        {
+            var url =
+                a.TryGetProperty("transportUrl", out var u) && u.ValueKind == JsonValueKind.String
+                    ? u.GetString() ?? ""
+                    : "";
+            var manifest = a.TryGetProperty("manifest", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
+            var streams =
+                manifest.ValueKind == JsonValueKind.Object
+                && manifest.TryGetProperty("resources", out var r)
+                && r.ValueKind == JsonValueKind.Array
+                && r.EnumerateArray()
+                    .Any(x =>
+                        x.ValueKind == JsonValueKind.String && x.GetString() == "stream"
+                        || x.ValueKind == JsonValueKind.Object
+                            && x.TryGetProperty("name", out var n)
+                            && n.ValueKind == JsonValueKind.String
+                            && n.GetString() == "stream"
+                    );
+            list.Add(
+                new
+                {
+                    name = manifest.ValueKind == JsonValueKind.Object && manifest.TryGetProperty("name", out var nm)
+                        ? nm.ToString()
+                        : "",
+                    host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "",
+                    streams,
+                    isNoirStreamLink = Same(StreamSources.Manifest(c), url),
+                    isNoirDownloadLink = Same(c.Manifest, url),
+                }
+            );
+        }
+        return list;
+    }
+
+    async Task<object> ProbeSearch(PcDownloads dl, string wanted)
+    {
+        string followed;
+        try
+        {
+            var key = StremioKeyForSources(store.DataDirectory);
+            if (key == null)
+                followed = "Stremio isn't connected";
+            else
+            {
+                using var api = DownloadSecurity.Client(TimeSpan.FromSeconds(30));
+                var installed = await StreamSources.FromStremio(key, api, CancellationToken.None);
+                dl.ChangeStreamAddons(x => StreamSources.Follow(x, installed));
+                followed = installed.Count + " stream addons in Stremio";
+            }
+        }
+        catch (IOException e)
+        {
+            followed = "failed: " + e.Message;
+        }
+        var c = dl.Config;
+        var runs = new List<object>();
+        using var http = DownloadSecurity.Client(TimeSpan.FromSeconds(60));
+        foreach (var id in wanted.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = id.Split(':');
+            var item = new VideoItem
+            {
+                ImdbId = parts[0],
+                IsMovie = parts.Length < 3,
+                Season = parts.Length < 3 ? 0 : int.Parse(parts[1]),
+                Episode = parts.Length < 3 ? 0 : int.Parse(parts[2]),
+            };
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var found = StreamSources.Rank(
+                    await StreamSources.Find(c, item, http, CancellationToken.None),
+                    c.PreferredResolution,
+                    item.IsMovie
+                );
+                runs.Add(
+                    new
+                    {
+                        id,
+                        ms = sw.ElapsedMilliseconds,
+                        found = found.Count,
+                        ready = found.Count(o => o.Cached),
+                        wouldPlay = found.Count > 0 && found[0].Cached ? found[0].Name : "(asks the user to choose)",
+                        top = found
+                            .Take(5)
+                            .Select(o => new
+                            {
+                                o.Name,
+                                o.Resolution,
+                                gb = Math.Round(o.Size / 1073741824d, 2),
+                                ready = o.Cached,
+                            })
+                            .ToList(),
+                    }
+                );
+            }
+            catch (IOException e)
+            {
+                runs.Add(new { id, ms = sw.ElapsedMilliseconds, error = DownloadSecurity.SafeText(e.Message, c) });
+            }
+        }
+        return new
+        {
+            followed,
+            sourcesAsked = StreamSources.Links(c).Count,
+            sources = c.StreamAddons.Select(a => new { a.Name, a.From, off = a.Off }).ToList(),
+            sentToPhone = StreamSources.LinksForPhone(c).Count,
+            runs,
+        };
+    }
+
     static async Task<List<object>> ProbeStreams(DownloadCredentials c, string wanted)
     {
         static string Str(JsonElement e, string name) =>
@@ -347,6 +498,10 @@ public partial class MainWindow
                                     o.Service,
                                 })
                                 .ToList(),
+                            // Which addons answered, by the label AIOStreams gives each result.
+                            sources = streams
+                                .GroupBy(x => Short(Str(x, "name")))
+                                .ToDictionary(g => g.Key, g => g.Count()),
                             // How each answer is labelled (the addon and service it came through), as Stremio shows it.
                             labels = streams
                                 .Take(8)

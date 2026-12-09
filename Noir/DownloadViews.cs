@@ -59,6 +59,8 @@ public partial class MainWindow
             store.WatchCompleted += () => _ = manager.PrepareReady("Episode finished");
             manager.Completed += () => _ = manager.PrepareReady("Download finished");
             _ = manager.PrepareReady("Startup");
+            if (!validationMode)
+                FollowStremioSourcesQuietly();
         }
         catch (Exception)
         {
@@ -278,6 +280,8 @@ public partial class MainWindow
         ContentPanel.Children.Add(keyField.Row);
         Wire(key, () => key.Password, keyField);
         ContentPanel.Children.Add(help);
+        var sources = StreamSourcesPanel();
+        ContentPanel.Children.Add(sources);
         var sharing = new StackPanel { Margin = new(0, 8, 0, 12) };
         sharing.Children.Add(Body(T("Sharing back", "المشاركة مع الآخرين"), 13));
         var seeding = new ComboBox
@@ -738,6 +742,7 @@ public partial class MainWindow
                         throw new IOException(T("Enter a valid torrent limit.", "أدخل حدًا صالحًا للتورنت."));
                     return current;
                 }
+                var account = StreamSuggestions.Account(downloads.Config);
                 var limit = downloads.Config.MaxEpisodeBytes;
                 if (size.Text.Trim().Length == 0)
                     limit = 0;
@@ -775,6 +780,9 @@ public partial class MainWindow
                     autoSwitch.IsChecked == true,
                     Limit(active, 1, 20, downloads.Config.MaxActiveTorrents)
                 );
+                // A new key changes what the suggested sources can be set up with.
+                if (StreamSuggestions.Account(downloads.Config) != account)
+                    FillStreamSources(sources, "");
                 return null;
             }
             catch (Exception e)

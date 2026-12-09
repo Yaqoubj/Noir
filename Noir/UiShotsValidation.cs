@@ -1595,6 +1595,20 @@ public partial class MainWindow
                 sv.ScrollToVerticalOffset(sv.ScrollableHeight);
             await Task.Delay(500);
         });
+        // Settings → Downloads → the stream sources: one from Stremio, one own link switched off, the suggestions.
+        Add("stream-sources", async () =>
+        {
+            downloads?.ChangeStreamAddons(x =>
+            {
+                if (x.StreamAddons.Count > 0)
+                    return false;
+                x.StreamAddons.Add(new() { Url = "https://aiostreams.example/a/manifest.json", Name = "AIOStreams | Example", From = "stremio" });
+                x.StreamAddons.Add(new() { Url = "https://addon.example/b/manifest.json", Name = "addon.example", From = "own", Off = true });
+                return true;
+            });
+            Settings("Downloads");
+            await ScrollText(T("Where streams come from", "من أين يأتي البث"), 60);
+        });
         AddNow("b2-keep-ready-settings", () => Settings("Downloads"));
         Add("b2-keep-ready-settings-rules", async () =>
         {

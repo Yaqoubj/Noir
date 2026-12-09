@@ -423,7 +423,7 @@ public partial class MainWindow
                     Uri.TryCreate(stream.Url, UriKind.Absolute, out var uri)
                     && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
                 Func<CancellationToken, Task<List<StreamOption>>>? refresh =
-                    config == null || StreamSources.Manifest(config).Length == 0
+                    config == null || StreamSources.Links(config).Count == 0
                         ? null
                         : async token =>
                         {

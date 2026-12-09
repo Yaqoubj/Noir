@@ -37,6 +37,32 @@ public final class PhoneDownloadTest {
         JSONObject title=json("{id:'tt123',name:'Fixture',noirType:'series',videos:[{season:1,episode:1,name:'First'},{season:1,episode:2,name:'Second'}]}");List<JSONObject> discovered=PhoneSeasonPlan.discoverItems(title);assertEquals("discover-series-tt123",discovered.get(0).optString("id"));assertEquals(PhoneSeasonPlan.episodeId("show:tt123",1,2),discovered.get(1).optString("id"));
     }
     Context isolated(){Context real=InstrumentationRegistry.getInstrumentation().getTargetContext();File root=new File(real.getFilesDir(),"phone-tests-"+UUID.randomUUID());root.mkdirs();return new ContextWrapper(real){@Override public Context getApplicationContext(){return this;}@Override public File getFilesDir(){return root;}@Override public File getExternalFilesDir(String type){File external=new File(root,"external");external.mkdirs();return external;}};}
+    // Streams come from every source: this device's own link and the ones copied from the PC, asked together as Stremio asks its addons.
+    @Test public void everyStreamSourceIsAskedAndJoined()throws Exception{
+        JSONObject item=json("{imdb:'tt31867638',movie:false,season:2,episode:1}");
+        JSONObject settings=json("{manifest:'https://aio.invalid/mine/manifest.json',streamLinks:['https://mf.invalid/cfg/manifest.json?x=1','https://AIO.invalid/mine/manifest.json/','https://down.invalid/manifest.json','https://bad.invalid/manifest.json']}");
+        assertEquals(4,PhoneDownloadProvider.streamLinks(settings).size());assertEquals("https://aio.invalid/mine/manifest.json",PhoneDownloadProvider.streamLinks(settings).get(0));
+        Set<String> asked=ConcurrentHashMap.newKeySet();
+        PhoneDownloadProvider.Transport transport=(url,key,form,multipart)->{asked.add(url);String host=new URI(url).getHost();
+            if(host.equals("aio.invalid"))return json("{streams:[{name:'[❌] torbox-search',description:'removed',streamData:{type:'error'}},{name:'[TB⏳] 1080p',url:'https://aio.invalid/play/1',behaviorHints:{filename:'Show.S02E01.1080p.mkv',videoSize:2000}}]}");
+            if(host.equals("mf.invalid"))return json("{streams:[{name:'[TB⚡] MediaFusion 1080p',url:'https://mf.invalid/play/9',behaviorHints:{filename:'Show.S02E01.1080p.mkv',videoSize:2000}},{name:'Torrentio\\nTB error',title:'Invalid TorBox ApiKey/Token!',url:'https://mf.invalid/failed.mp4'},{name:'[❌] torbox',description:'Invalid API key.',url:'https://mf.invalid/placeholder'}]}");
+            if(host.equals("bad.invalid"))return json("{error:{code:'BAD_TOKEN'}}");
+            throw new IOException("down");};
+        List<JSONObject> found=new PhoneDownloadProvider(settings,transport).searchStreams(item);
+        assertEquals(4,asked.size());for(String url:asked)assertTrue(url,url.contains("/stream/series/tt31867638%3A2%3A1.json"));assertTrue(asked.contains("https://mf.invalid/cfg/stream/series/tt31867638%3A2%3A1.json?x=1"));
+        assertEquals("The same release from two sources is listed once, ready copy first; a refused-key notice is not a stream",1,found.size());assertTrue(found.get(0).optBoolean("cached"));assertEquals("https://mf.invalid/play/9",found.get(0).optString("url"));
+        assertEquals(1,PhoneStream.rank(found,"1080p",false).size());
+        try{new PhoneDownloadProvider(json("{manifest:'https://down.invalid/manifest.json',streamLinks:['https://bad.invalid/manifest.json']}"),transport).searchStreams(item);fail("No source answered");}catch(IOException expected){}
+        assertTrue(new PhoneDownloadProvider(json("{streamLinks:['https://aio.invalid/mine/manifest.json','https://bad.invalid/manifest.json']}"),transport).searchStreams(item).size()==1);
+    }
+    @Test public void copiedStreamSourcesStayEncryptedAndOnlyUsableOnesAreKept()throws Exception{
+        Context context=isolated();PhoneDownloadSettings settings=new PhoneDownloadSettings(context);
+        settings.save(json("{manifest:'https://aio.invalid/mine/manifest.json',streamLinks:['https://two.invalid/private-two/manifest.json','http://plain.invalid/manifest.json','https://aio.invalid/mine/manifest.json','not a link','https://TWO.invalid/private-two/manifest.json']}"));
+        String disk=new String(Files.readAllBytes(new File(context.getFilesDir(),"phone-download-settings.enc").toPath()),StandardCharsets.UTF_8);assertFalse(disk.contains("private-two"));
+        JSONObject loaded=new PhoneDownloadSettings(context).load();assertEquals(1,loaded.optJSONArray("streamLinks").length());assertEquals(2,PhoneDownloadProvider.streamLinks(loaded).size());
+        assertFalse(PhoneDownloadSettings.safe("failed at https://two.invalid/private-two/manifest.json now",loaded).contains("private-two"));
+        JSONObject fromOldPc=settings.imported(json("{manifest:'https://aio.invalid/mine/manifest.json'}"));settings.save(fromOldPc);assertEquals(1,PhoneDownloadProvider.streamLinks(new PhoneDownloadSettings(context).load()).size());
+    }
     @Test public void encryptedSettingsAndSourcesSurviveReopen()throws Exception{
         Context context=isolated();PhoneDownloadSettings settings=new PhoneDownloadSettings(context);JSONObject config=json("{manifest:'https://aio.invalid/private-fixture/manifest.json',torBoxKey:'fixture-secret',realDebridKey:'fixture-rd'}");settings.save(config);String disk=new String(Files.readAllBytes(new File(context.getFilesDir(),"phone-download-settings.enc").toPath()),StandardCharsets.UTF_8);assertFalse(disk.contains("fixture-secret"));assertFalse(disk.contains("private-fixture"));assertEquals("fixture-secret",new PhoneDownloadSettings(context).load().optString("torBoxKey"));assertNotEquals(settings.seal("same"),settings.seal("same"));
     }

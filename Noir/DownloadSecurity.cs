@@ -124,6 +124,7 @@ public static class DownloadSecurity
                 config.SubtitleAddonUrl,
             }
                 .Concat(subtitleSecrets)
+                .Concat(config.StreamAddons.Select(a => a.Url))
                 .Concat(config.Servers.Select(s => s.Token))
                 .Concat(secrets ?? [])
                 .Where(s => s.Length > 0)
